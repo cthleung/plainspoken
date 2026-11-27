@@ -1,0 +1,81 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.11 is the oldest Python the plugin supports, and 3.13 catches anything newer breaking it.
+        python: ["3.11", "3.13"]
+    env:
+      VALE_VERSION: "3.28.1"
+      VALE_SHA256: "068954ad869ebec24b8dec6ebcd1cbb1fd5f5a83e966a35baedfae8b2cdc093a"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+
+      # The tarball's checksum is pinned, so a changed release file fails the job instead of running.
+      - name: Install Vale
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/vale.tar.gz" \
+            "https://github.com/vale-cli/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_Linux_64-bit.tar.gz"
+          echo "${VALE_SHA256}  $RUNNER_TEMP/vale.tar.gz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/vale"
+          tar -xzf "$RUNNER_TEMP/vale.tar.gz" -C "$RUNNER_TEMP/vale"
+          echo "$RUNNER_TEMP/vale" >> "$GITHUB_PATH"
+
+      - name: Install plainspoken and the test tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test]" "ruff==0.17.6"
+
+      # Vale reads Python comments and docstrings through a grammar that `vale sync` downloads.
+      - name: Download the Vale grammar
+        run: |
+          vale --version
+          vale sync
+
+      - name: Tests
+        run: python -m pytest -q
+
+      - name: Vale rule tests
+        run: vale test --coverage styles/Plainspoken
+
+      # --check fails the job when any count moves away from the committed baseline.
+      - name: Self-scan of the code
+        run: plainspoken-scan --check
+
+      # pre-commit installs plainspoken as a wheel, so the wheel has to carry the Vale rules, the
+      # edit method and the reviewer's files.
+      - name: Check the wheel carries the shipped files
+        run: |
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/wheel" .
+          python - "$RUNNER_TEMP"/wheel/plainspoken-*.whl <<'EOF'
+          import sys, zipfile
+          names = set(zipfile.ZipFile(sys.argv[1]).namelist())
+          needed = [
+              "plainspoken/shipped/styles/Plainspoken/ChoppyRestart.yml",
+              "plainspoken/shipped/config/plain-english-method.md",
+              "plainspoken/shipped/review/gold-set.md",
+              "plainspoken/shipped/review/reviewer-brief.md",
+          ]
+          missing = [name for name in needed if name not in names]
+          sys.exit(f"the wheel is missing {missing}" if missing else 0)
+          EOF
+
+      - name: Self-scan of the prose
+        run: plainspoken-prose

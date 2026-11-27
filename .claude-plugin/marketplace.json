@@ -1,0 +1,13 @@
+{
+  "name": "plainspoken",
+  "description": "Readability checks for Python code and the prose around it",
+  "owner": { "name": "cthleung" },
+  "plugins": [
+    {
+      "name": "plainspoken",
+      "source": "./",
+      "version": "0.1.0",
+      "description": "Readability checks for Python code and the prose around it, turned on per repo with a .readability.toml"
+    }
+  ]
+}

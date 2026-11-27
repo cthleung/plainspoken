@@ -1,0 +1,37 @@
+extends: existence
+message: "Say 'what #N asked for' instead of '%s'."
+level: warning
+nonword: true
+scope: ~heading & ~table.header & ~table.cell
+tokens:
+  - "#\\d+['\u2019]s ask\\b"
+tests:
+  - name: fires on the possessive ask
+    input: "That matches #12's ask, and the new test passes."
+    contains: Plainspoken.IssueAskNoun
+  - name: fires on a curly apostrophe
+    input: "That matches #12\u2019s ask."
+    contains: Plainspoken.IssueAskNoun
+  - name: fires in a list item
+    input: |
+      - That matches #12's ask.
+    contains: Plainspoken.IssueAskNoun
+  - name: fires in a python comment
+    format: py
+    input: |
+      # That matches #12's ask.
+      value = 1
+    contains: Plainspoken.IssueAskNoun
+  - name: stays quiet on the spoken version
+    input: "That matches what #12 asked for, and the new test passes."
+    want: ''
+  - name: stays quiet in a heading
+    input: |
+      # Notes on #12's ask
+    want: ''
+  - name: stays quiet in a table
+    input: |
+      | Issue | Note |
+      |---|---|
+      | 12 | #12's ask |
+    want: ''

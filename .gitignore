@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# The Python grammar that `vale sync` downloads so Vale can read comments and docstrings.
+styles/config/grammars/
+*.egg-info/
+build/

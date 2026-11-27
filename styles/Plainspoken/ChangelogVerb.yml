@@ -1,0 +1,51 @@
+# Markdown code spans reach the rules as runs of asterisks, while Python comments keep their
+# backticks, so each pattern that follows a code span accepts both.
+extends: existence
+message: "'%s' is changelog shorthand. Use an ordinary verb like 'adds', 'has' or 'now maps'."
+level: warning
+nonword: true
+scope: ~heading & ~table.header & ~table.cell
+tokens:
+  - '(?<=(?:`[^`\n]+`|\*+)\s+)(?:gains|joins)\b'
+  - '\b(?:note|snippet|chunk|hit)s?\s+carr(?:y|ies)\b'
+  - '\bholds\s+the\s+two\s+\w+\s+equal\b'
+  - '\bbuilds\s+option\s+\d+\b'
+tests:
+  - name: fires on gains after a code span
+    input: |
+      - `NAME_MAP` gains a new entry.
+    contains: "'gains'"
+  - name: fires on joins after a code span
+    input: The new `retry` joins the other options.
+    contains: "'joins'"
+  - name: fires on notes carry
+    input: Every stored note carries a date in its header.
+    contains: "'note carries'"
+  - name: fires on holds the two equal
+    input: The sort holds the two scores equal.
+    contains: "'holds the two scores equal'"
+  - name: fires on builds option
+    input: The plan builds option 2 first.
+    contains: "'builds option 2'"
+  - name: fires in a python comment
+    format: py
+    input: |
+      # `NAME_MAP` gains a new entry.
+      value = 1
+    contains: "'gains'"
+  - name: stays quiet on the spoken version
+    input: |
+      - `NAME_MAP` now maps `beta` to "Beta", and every stored note has a date in its header.
+    want: ''
+  - name: stays quiet on gains with no code span before it
+    input: The team gains a reviewer next month.
+    want: ''
+  - name: stays quiet after bold text
+    input: The **Config** gains a field.
+    want: ''
+  - name: stays quiet on a star argument in a comment
+    format: py
+    input: |
+      # Pass *args through, and gains stay the same.
+      value = 1
+    want: ''

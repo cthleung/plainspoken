@@ -1,0 +1,19 @@
+---
+description: Edit a finished draft (a pull request body, a doc, an issue comment) into plain English in a clean context, and check that no name or number was lost.
+argument-hint: "DRAFT.md [--out PATH] [--model MODEL] [--keep REGEX]"
+allowed-tools: Bash("${CLAUDE_PLUGIN_ROOT}/scripts/plain_edit.sh":*)
+---
+
+Run this with the Bash tool, and give it up to ten minutes:
+
+```
+"${CLAUDE_PLUGIN_ROOT}/scripts/plain_edit.sh" $ARGUMENTS
+```
+
+The editor is a separate Claude session that sees only the draft and the plain-English method (no project rules or session history), so the draft has to be a file on disk that already holds every fact. It runs on Opus with the normal Claude login, and `--model` picks another Claude model. It writes the edit next to the draft as `NAME.edited.md`, or to the `--out` path. A line that has to stay exact can be listed once with `--keep REGEX`, or for the whole repo under `keep_patterns` in the `[prose]` table of `.readability.toml`.
+
+Then go by what it printed:
+
+- **Everything is still there:** read the edit once against the draft for meaning, fix any `leftover shorthand to check` lines it reported, and use the edit.
+- **It lists lost names, numbers or kept lines:** put each one back into the edit by hand, in the sentence it belongs to. Change nothing else.
+- **No edit was written:** say so and use the draft as it is. Don't rewrite the draft yourself to make up for it.

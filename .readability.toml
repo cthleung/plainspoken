@@ -1,0 +1,45 @@
+# plainspoken's own settings, so the repo checks itself with the same tools it ships.
+# docs/readability.example.toml explains every key.
+
+[code]
+folders = ["plainspoken", "scripts"]
+done_folders = []
+exclude = []
+
+[names]
+frozen = []
+
+# The usual replacement for each short name. A letter that means different things in different
+# places gets whichever name fits that place.
+[names.glossary]
+e = "error"
+m = "match"
+p = "path or piece"
+f = "file"
+k = "key"
+v = "value"
+cfg = "settings"
+msg = "message"
+res = "result"
+fn = "callback"
+src = "source"
+dst = "destination"
+req = "request"
+ts = "timestamp"
+kw = "options"
+
+[prose]
+paths = [
+    "*.md",
+    "docs/**/*.md",
+    "agents/**/*.md",
+    "commands/**/*.md",
+    "skills/**/*.md",
+    "review/reviewer-brief.md",
+]
+# The Vale fixtures, the gold set and the test data break the rules on purpose.
+exclude = ["styles", "review/gold-set.md", "tests"]
+vale = true
+
+[gate]
+enabled = true

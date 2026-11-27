@@ -1,0 +1,23 @@
+extends: existence
+message: "Say 'has N findings' instead of '%s'."
+level: warning
+nonword: true
+scope: ~heading & ~table.header & ~table.cell
+tokens:
+  - '\bscans at \d+\b'
+tests:
+  - name: fires on scans at a number
+    input: The new test file scans at 0.
+    contains: "'scans at 0'"
+  - name: fires in a python docstring
+    format: py
+    input: |
+      def run():
+          """Run the checks.
+
+          The new test file scans at 0.
+          """
+    contains: Plainspoken.TelegraphicScan
+  - name: stays quiet on the spoken version
+    input: The new test file has 0 findings.
+    want: ''

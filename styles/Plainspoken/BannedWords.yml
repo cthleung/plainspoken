@@ -1,0 +1,28 @@
+extends: existence
+message: "'%s' is a stock metaphor. Name the real thing instead."
+level: error
+ignorecase: true
+scope: ~heading & ~table.header & ~table.cell
+tokens:
+  - load-bearing
+  - scaffolding
+tests:
+  - name: fires on load-bearing
+    input: This check is load-bearing for the release.
+    contains: "'load-bearing'"
+  - name: fires on scaffolding
+    input: The scaffolding around the parser can go now.
+    contains: "'scaffolding'"
+  - name: fires in a python docstring
+    about: Without the Python grammar Vale can skip a one-line docstring, so this one has two lines.
+    format: py
+    input: |
+      def run():
+          """Run the Load-Bearing step.
+
+          It runs first.
+          """
+    contains: Plainspoken.BannedWords
+  - name: stays quiet on the plain version
+    input: The release can't ship without this check.
+    want: ''

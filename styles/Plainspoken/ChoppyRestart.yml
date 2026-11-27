@@ -1,0 +1,447 @@
+# A short sentence that restarts on It, They, That or So, right after the sentence it belongs with.
+# The rule reads the raw Markdown, so it can see a bold run-in label ("**Label.** It ...") and an
+# open double quote, and so the alert covers the whole follow-up sentence and lands on its own
+# line in a long file. Python comments and docstrings come through without their # marks. The
+# script reads one character as a one-byte slice, because Tengo indexes a string by character but
+# slices it and counts its length by byte, and Vale's offsets are bytes.
+#
+# The follow-up has to end within 7 words after the restart word, at a period followed by a space
+# or the end of the text (a closing quote, bracket or bold mark may sit in between), so a file name
+# like `.vale.ini` or a version like 3.11 doesn't count as an end. "vs.", "e.g.", "i.e.", "etc."
+# and "No." before a number are abbreviations, not sentence ends. The gaps between words can hold
+# one line break but not a blank line, so a docstring's summary line and the paragraph under it
+# are never read as one choppy pair, and a follow-up never runs on into a list item, a heading, a
+# quote, a table or a code fence on the next line. A follow-up that already joins its own facts
+# with because, but, so, since or which is left alone, and so is "That being said". Headings,
+# tables, HTML lines, code fences, front matter, a numbered list marker like "1." and a period
+# inside an open code span or double quote on its line are skipped.
+extends: script
+message: "Join this short follow-up to the sentence before it with 'and', 'because', 'so' or 'which'."
+level: warning
+scope:
+  - raw.md
+  - comment
+script: |
+  text := import("text")
+  matches := []
+  abbreviations := {"vs": true, "e.g": true, "i.e": true, "etc": true}
+  joiners := {"because": true, "but": true, "so": true, "since": true, "which": true}
+  closers := "\"')]*_\u201d\u2019"
+  // A token that opens a list item, a heading, a quote, a table row or a code fence.
+  next_line_marks := "^([-*+>|#]|[0-9]+[.)]$|```|~~~)"
+  edges := ".,;:!?\"'()[]*_`\u201c\u201d\u2018\u2019"
+  is_space := func(character) {
+    return character == " " || character == "\t" || character == "\n" || character == "\r"
+  }
+  starts := []
+  skipped := []
+  in_fence := false
+  in_front := false
+  offset := 0
+  for number, line in text.split(scope, "\n") {
+    stripped := text.trim_space(line)
+    fence := text.has_prefix(stripped, "```") || text.has_prefix(stripped, "~~~")
+    if fence {
+      in_fence = !in_fence
+    }
+    front_edge := false
+    if number == 0 && stripped == "---" {
+      in_front = true
+      front_edge = true
+    } else if in_front && (stripped == "---" || stripped == "...") {
+      in_front = false
+      front_edge = true
+    }
+    heading := text.re_match(`^#{1,6}(\s|$)`, stripped)
+    marked := text.has_prefix(stripped, "|") || text.has_prefix(stripped, "<")
+    starts = append(starts, offset)
+    skipped = append(skipped, fence || in_fence || in_front || front_edge || heading || marked)
+    offset += len(line) + 1
+  }
+  line_of := func(position) {
+    low := 0
+    high := len(starts) - 1
+    for low < high {
+      middle := (low + high + 1) / 2
+      if starts[middle] <= position {
+        low = middle
+      } else {
+        high = middle - 1
+      }
+    }
+    return low
+  }
+  next_starts_with_digit := func(position) {
+    for position < len(scope) && is_space(scope[position:position + 1]) {
+      position += 1
+    }
+    return position < len(scope) && text.re_match(`^[0-9]`, scope[position:position + 1])
+  }
+  ends_sentence := func(core, position) {
+    if !text.has_suffix(core, ".") {
+      return false
+    }
+    stem := text.to_lower(text.trim_left(core[:len(core) - 1], "(\"'*_\u201c\u2018"))
+    if stem == "no" {
+      return !next_starts_with_digit(position)
+    }
+    return !abbreviations[stem]
+  }
+  opens_quietly := func(dot) {
+    line := line_of(dot)
+    start := dot
+    for start > starts[line] && !is_space(scope[start - 1:start]) {
+      start -= 1
+    }
+    before := text.to_lower(text.trim_left(scope[start:dot], "(\"'*_\u201c\u2018"))
+    if abbreviations[before] {
+      return true
+    }
+    head := scope[starts[line]:start]
+    if text.trim_space(head) == "" && text.re_match(`^[0-9]+$`, before) {
+      return true
+    }
+    so_far := scope[starts[line]:dot]
+    if text.count(so_far, "`") % 2 == 1 || text.count(so_far, "\"") % 2 == 1 {
+      return true
+    }
+    return text.count(so_far, "\u201c") > text.count(so_far, "\u201d")
+  }
+  find_end := func(position) {
+    words := []
+    for {
+      gap_start := position
+      for position < len(scope) && is_space(scope[position:position + 1]) {
+        position += 1
+      }
+      line_breaks := text.count(scope[gap_start:position], "\n")
+      if position >= len(scope) || line_breaks > 1 {
+        return undefined
+      }
+      token_start := position
+      for position < len(scope) && !is_space(scope[position:position + 1]) {
+        position += 1
+      }
+      if line_breaks == 1 && text.re_match(next_line_marks, scope[token_start:position]) {
+        return undefined
+      }
+      core := text.trim_right(scope[token_start:position], closers)
+      words = append(words, text.to_lower(text.trim(core, edges)))
+      if text.has_suffix(core, "?") || text.has_suffix(core, "!") {
+        return undefined
+      }
+      if ends_sentence(core, position) {
+        return {end: position, words: words}
+      }
+      if len(words) >= 7 {
+        return undefined
+      }
+    }
+  }
+  joins_itself := func(restart, words) {
+    for word in words {
+      if joiners[word] {
+        return true
+      }
+    }
+    return restart == "That" && len(words) >= 2 && words[0] == "being" && words[1] == "said"
+  }
+  found := text.re_find(`\.(?:[ \t]+|[ \t]*\n[ \t]*)(It|They|That|So)[ \t\r\n]`, scope, -1)
+  if found != undefined {
+    for hit in found {
+      dot := hit[0].begin
+      after := hit[1].end
+      if skipped[line_of(dot)] || skipped[line_of(after)] || opens_quietly(dot) {
+        continue
+      }
+      follow_up := find_end(after)
+      if follow_up == undefined || len(follow_up.words) < 2 {
+        continue
+      }
+      if !joins_itself(hit[1].text, follow_up.words) {
+        matches = append(matches, {begin: dot, end: follow_up.end})
+      }
+    }
+  }
+tests:
+  - name: fires on a short restart on It
+    input: |
+      - It only reads files. It never writes a note.
+    contains: Plainspoken.ChoppyRestart
+  - name: fires on a short restart on They
+    input: The checks run first. They take a few seconds.
+    contains: Plainspoken.ChoppyRestart
+  - name: fires on a short restart on That
+    input: The cache was empty. That made the test pass.
+    contains: Plainspoken.ChoppyRestart
+  - name: fires on a short restart on So
+    input: The run ended early. So the report was short.
+    contains: Plainspoken.ChoppyRestart
+  - name: fires when the restart wraps onto the next line
+    about: The Python scanner read one line at a time and missed this one.
+    input: |
+      The reader opens the file.
+      It never writes to it.
+    contains: Plainspoken.ChoppyRestart
+  - name: fires when the restart holds a code span
+    input: The reader opens the file. It never calls `write` on it.
+    contains: Plainspoken.ChoppyRestart
+  - name: fires in a python comment
+    format: py
+    input: |
+      # It only reads files. It never writes a note.
+      value = 1
+    contains: Plainspoken.ChoppyRestart
+  - name: fires in a python docstring
+    format: py
+    input: |
+      def run():
+          """Run the checks.
+
+          The reader opens the file. It never writes to it.
+          """
+    contains: Plainspoken.ChoppyRestart
+  - name: stays quiet on a dotted file name in a python comment
+    format: py
+    input: |
+      # The hook runs first. It looks for a `.vale.ini` above the file before it loads anything.
+      value = 1
+    want: ''
+  - name: stays quiet on a version number
+    input: The tool runs anywhere. It needs Python 3.11 or newer and never asks for anything else.
+    want: ''
+  - name: stays quiet across a blank line in a docstring
+    format: py
+    input: |
+      def run():
+          """Run the checks and return the report.
+
+          It never writes a file.
+          """
+    want: ''
+  - name: stays quiet on the joined version
+    input: |
+      - It only reads files and never writes a note.
+    want: ''
+  - name: stays quiet on a long follow-up sentence
+    input: The checks run first. They take a few seconds on a laptop and much longer on the build machine.
+    want: ''
+  - name: fires when the follow-up ends after a number sign word
+    input: The list grew again. It now stops at the end.
+    contains: Plainspoken.ChoppyRestart
+  - name: stays quiet when No. comes before a number
+    about: '"No. 12" is an abbreviation, so the follow-up runs on past it and is too long to flag.'
+    input: The list grew again. It now stops at No. 12 on the board.
+    want: ''
+  - name: fires when the follow-up ends on a plain word
+    input: The flags differ. It runs on Linux and macOS.
+    contains: Plainspoken.ChoppyRestart
+  - name: stays quiet when vs. sits inside the follow-up
+    input: The flags differ. It runs on Linux vs. macOS and more systems than that list shows.
+    want: ''
+  - name: stays quiet after e.g. i.e. and etc.
+    input: |
+      Pick a small value, e.g. It works for tests.
+      Use the short form, i.e. It saves a step.
+      Add flags, paths, etc. It reads them all.
+    want: ''
+  - name: fires after a plain sentence with no label
+    input: The chart moved. It sits below the old table now.
+    contains: Plainspoken.ChoppyRestart
+  - name: stays quiet after a bold run-in label
+    input: '**The chart.** It sits below the old table now.'
+    want: ''
+  - name: fires outside a quote
+    input: He wrote that the run ended. It was short.
+    contains: Plainspoken.ChoppyRestart
+  - name: stays quiet inside an open double quote
+    about: The pair is someone's quoted words, so they stay as written.
+    input: |
+      He wrote "The run ended. It was short." in the log.
+      Write it as one sentence ("It only reads files. It never writes a note." is two).
+    want: ''
+  - name: stays quiet inside a code span that quotes an example
+    input: 'A miss restarts on It (`It only reads files. It never writes a note.`) instead.'
+    want: ''
+  - name: stays quiet inside an open curly quote
+    input: "She said \u201cThe run ended. It was short.\u201d to the team.\n"
+    want: ''
+  - name: puts the alert on the right column after non-ASCII text
+    about: Tengo indexes a string by character and Vale's offsets are bytes, so this case pins the column.
+    input: "\u00c9t\u00e9 \u2018notes\u2019 \u6f22\u5b57\n\nThe caf\u00e9 \u6f22\u5b57 note ran. It was short.\n"
+    want: '3:21:Plainspoken.ChoppyRestart:Join this short follow-up to the sentence before it with ''and'', ''because'', ''so'' or ''which''.'
+  - name: fires on the right line in a long file
+    about: Many earlier pairs hold the same ". It", so a short match could be placed on the wrong line.
+    input: |
+      Paragraph 1 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 2 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 3 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 4 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 5 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 6 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 7 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 8 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 9 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 10 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 11 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 12 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 13 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 14 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 15 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 16 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 17 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 18 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 19 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 20 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 21 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 22 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 23 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 24 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 25 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 26 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 27 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 28 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 29 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 30 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      The last check ran. It took a while.
+    want: '61:19:Plainspoken.ChoppyRestart:Join this short follow-up to the sentence before it with ''and'', ''because'', ''so'' or ''which''.'
+  - name: stays quiet on a long file with no short follow-up
+    input: |
+      Paragraph 1 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 2 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 3 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 4 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 5 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 6 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 7 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 8 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 9 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 10 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 11 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 12 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 13 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 14 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 15 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 16 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 17 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 18 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 19 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 20 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 21 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 22 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 23 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 24 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 25 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 26 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 27 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 28 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 29 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+
+      Paragraph 30 opens the topic. It then keeps going for many more words than a short follow-up ever has.
+    want: ''
+  - name: fires when the follow-up has no joining word
+    input: The run stopped. It was slow on the full disk.
+    contains: Plainspoken.ChoppyRestart
+  - name: stays quiet when the follow-up already says because or but
+    input: |
+      The run stopped. It was slow because the disk was full.
+      The run stopped. It was slow but the disk was fine.
+      The run stopped. It was slow, which the logs show.
+    want: ''
+  - name: stays quiet on That being said
+    input: The tests pass. That being said, the docs lag.
+    want: ''
+  - name: stays quiet on a numbered list marker
+    input: |
+      1. It reads files.
+      2. It writes notes.
+    want: ''
+  - name: fires when the follow-up wraps onto a plain line
+    input: |
+      The new title is settled. It has four
+      parts in all.
+    contains: Plainspoken.ChoppyRestart
+  - name: stays quiet when the next line starts a list
+    input: |
+      The new title is settled. It has four parts:
+      1. **The plan.** Read it first.
+      - **The code.** Read it next.
+    want: ''
+  - name: stays quiet in a heading, a table and a code fence
+    input: |
+      # The plan. It works.
+
+      | Step | Note |
+      | --- | --- |
+      | One | The plan. It works. |
+
+      ```text
+      The plan. It works.
+      ```
+    want: ''
+  - name: stays quiet in front matter
+    input: |
+      ---
+      description: The plan. It works.
+      ---
+
+      Body text that reads fine on its own.
+    want: ''
