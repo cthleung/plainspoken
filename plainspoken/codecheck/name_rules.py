@@ -157,9 +157,9 @@ def list_imported_modules(parsed: ParsedFile) -> set[str]:
     """Return the names of modules the file imports, as the file would refer to them.
 
     A from-import counts the package it starts from, the module it reads from, and any imported
-    name that is itself a module in this repo, like `config` in `from shared import config`, so a
-    parameter called `store` only hides something in a file that imports from the store package,
-    and a file that never imports it can use the word freely.
+    name that is itself a module in this repo, like `config` in `from shared import config`. That
+    means a parameter called `store` only hides something in a file that imports from the store
+    package, and a file that never imports it can use the word freely.
     """
     modules: set[str] = set()
     for node in ast.walk(parsed.tree):

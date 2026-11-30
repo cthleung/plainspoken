@@ -1,9 +1,9 @@
 """List every rule the code checker knows, with its family, severity and source.
 
-The severities mean what the edit hook does with a new finding: `block` stops the edit, `warn`
-lets it through with a note, and `ci` only shows up in the ratchet because the rule needs the whole
-repo to judge. Every rule belongs to exactly one family, and importing this module fails if one
-doesn't, so a new rule can't slip into the report without a heading.
+The severities mean what the edit hook does with a new finding: `block` stops the edit and
+`warn` lets it through with a note. A `ci` finding only shows up in the ratchet, because the rule
+needs the whole repo to judge. Every rule belongs to exactly one family, and importing this
+module fails if one doesn't, so a new rule can't slip into the report without a heading.
 """
 from __future__ import annotations
 
@@ -174,7 +174,7 @@ def is_known_label(label: str) -> bool:
 
 
 def source_of_label(label: str) -> str:
-    """Return where a finding label's rule comes from, kept ones included.
+    """Return where a finding label's rule comes from, including a kept label's rule.
 
     A label no rule has any more counts as custom, so its old baseline entries show up as fixed.
     """

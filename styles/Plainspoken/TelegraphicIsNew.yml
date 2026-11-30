@@ -1,10 +1,14 @@
+# "`X` is new." as a whole change note. A contrast after "while" or "but" ("`/v1` is frozen,
+# while `/v2` is new and still experimental") describes the thing instead, and so does "is new in
+# 3.10" or "is new to the team", so those stay quiet. Markdown code spans reach the rule as runs of
+# asterisks, while Python comments keep their backticks.
 extends: existence
 message: "Say what the change does ('Adds X to Y') instead of '`X` is new'."
 level: warning
 nonword: true
 scope: ~heading & ~table.header & ~table.cell
 tokens:
-  - '(?<=(?:`[^`\n]+`|\*+)\s+)is new\b'
+  - '(?<=(?:`[^`\n]+`|\*+)\s+)(?<!\b(?:while|whereas|but|though|although)\s+(?:`[^`\n]+`|\*+)\s+)is new\b(?!\s+(?:in|since|as of|to|for)\b|\s+and\s+(?:still|not|un\w+|experimental)\b)'
 tests:
   - name: fires on is new at the end of a sentence
     input: |
@@ -28,4 +32,15 @@ tests:
     want: ''
   - name: stays quiet on newer
     input: The `client` module is newer than the docs.
+    want: ''
+  - name: stays quiet on a contrast that describes the route
+    input: |
+      The `/v1/users` route is frozen, while `/v2/users` is new and still experimental.
+      The old flag works, but `--json` is new, so expect changes.
+    want: ''
+  - name: stays quiet on a version or a person
+    input: |
+      The `match` statement is new in Python 3.10.
+      The `scan` command is new to most of the team.
+      The `/v2` route is new and untested.
     want: ''

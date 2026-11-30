@@ -1,0 +1,63 @@
+# Throat-clearing that announces a point instead of making it: "It's worth noting that", "The key
+# distinction is", "At its core,", "Importantly,", "Here's the thing". The plain openers people
+# say ("The main difference is", "In short,", "Note that") stay quiet.
+extends: existence
+message: "Drop '%s' and make the point directly."
+level: warning
+nonword: true
+scope: ~heading & ~table.header & ~table.cell
+tokens:
+  - '\b(?i:it[''’]s|it\s+is)\s+worth\s+(?:noting|mentioning|pointing\s+out|calling\s+out|highlighting|stressing|emphasizing|flagging)\b'
+  - '\b(?i:the)\s+(?:key|crucial|critical|deeper|core|subtle|essential|real)\s+(?:distinction|insight|takeaway|nuance|point|idea|thing\s+to\s+(?:note|notice|remember))\b'
+  - '\b(?i:the)\s+(?:important|main|big)\s+(?:distinction|insight|takeaway|nuance)\b'
+  - '(?m)(?<=^|[.!?]\s+|^[ \t]*(?:[-*]|#+|""")[ \t]*)(?:At its (?:core|heart)|At the end of the day|Here[''’]s the (?:thing|kicker|catch|key|deal|twist))\b[,:.]?'
+  - '(?m)(?<=^|[.!?]\s+|^[ \t]*(?:[-*]|#+|""")[ \t]*)(?:Importantly|Crucially|Critically|Notably|Fundamentally|Put differently|Put simply|Simply put|Make no mistake),'
+  - '\b(?i:here[''’]s)\s+(?:why\s+(?:this|that|it)\s+matters|what\s+matters|the\s+thing)\b'
+  - '\b(?i:the)\s+(?:honest|cleanest|simplest)\s+(?:answer|take|version|way\s+to\s+(?:see|think\s+about)\s+(?:it|this|that))\b'
+tests:
+  - name: fires on it's worth noting
+    input: It's worth noting that the hook exits quietly when no config is present.
+    contains: Plainspoken.StagedEmphasis
+  - name: fires on it is worth noting
+    input: It is worth noting that the pre-commit hook exits silently.
+    contains: Plainspoken.StagedEmphasis
+  - name: fires on the key distinction
+    input: The key distinction here is that findings are matched by scope.
+    contains: Plainspoken.StagedEmphasis
+  - name: fires on at its core
+    input: At its core, the scanner is a list of AST visitors.
+    contains: Plainspoken.StagedEmphasis
+  - name: fires on a fronted Importantly
+    input: The hook reads the config first. Importantly, it never imports the scanner.
+    contains: Plainspoken.StagedEmphasis
+  - name: fires on here's the thing
+    input: |
+      - Here's the thing: the baseline only goes down.
+    contains: Plainspoken.StagedEmphasis
+  - name: fires on the honest answer
+    input: The honest answer is that nobody runs it on Windows.
+    contains: Plainspoken.StagedEmphasis
+  - name: fires in a python docstring
+    format: py
+    input: |
+      def run():
+          """Run the checks.
+
+          It's worth noting that the run never writes a file.
+          """
+    contains: Plainspoken.StagedEmphasis
+  - name: stays quiet on plain openers
+    input: |
+      The main difference is that the new rule reads raw Markdown.
+      In short, run the scan before you push.
+      Note that Vale needs the Python grammar for docstrings.
+      The key is in the `[prose]` table.
+      The core module has no dependencies.
+    want: ''
+  - name: stays quiet on worth as a plain value
+    input: |
+      It's worth running the scan once by hand.
+      The flag is important, notably on Windows.
+      Notably absent is any support for Python 2.
+      Fundamentally different designs need different tests.
+    want: ''

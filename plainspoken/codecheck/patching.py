@@ -1,8 +1,8 @@
 """Read an apply_patch patch, the format Codex and Copilot edit files with, and splice its hunks.
 
-The edit hook needs the whole file after the edit so it can parse it, and the patch only has the
-changed lines with a little context around them, so each hunk is found in the current file by its
-context and its removed lines and spliced in there.
+The edit hook has to parse the whole file after the edit, while a patch only has the changed lines
+with a little context around them. This module finds each hunk in the current file by its context
+and its removed lines, and splices it in there.
 """
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 # Method: turn Claudish into plain English
 
-"Claudish" is the prose style of Claude and Claude Code: polished, full of contrasts and system metaphors, process words, clipped changelog shorthand, and either one simple point said several times through different abstractions or related facts chopped into telegraphic fragments. Your job is to translate it into plain, direct, idiomatic English that sounds like a person talking to a colleague.
+"Claudish" is the prose style of Claude and Claude Code: polished and full of contrasts, system metaphors, process words and clipped changelog shorthand. It either says one simple point several times through different abstractions or chops related facts into telegraphic fragments. Your job is to translate it into plain, direct, idiomatic English that sounds like a person talking to a colleague.
 
 The output is a paraphrase of the input, never a reply to it.
 
@@ -10,7 +10,7 @@ The goal is the smallest set of ordinary, natural statements that carries what t
 
 ## Join related facts instead of chopping them into restarts
 
-When a sentence states a fact and the next short sentence only gives its reason, result, or a second detail about the same subject (restarting on "It", "They", "That", "This" or "So"), join them into one flowing sentence with the word that states how they relate (`because`, `so`, `which`, `while`, `even though`, or an `-ing` clause).
+Sometimes a sentence states a fact and the next short sentence, restarting on "It", "They", "That", "This" or "So", only gives its reason, its result or a second detail about the same subject. Join the two into one sentence with the word that says how they relate (`because`, `so`, `which`, `while`, `even though`, or an `-ing` clause).
 
 - Avoid: "...now use `contextlib.suppress(Exception)`, like the blocks next to them. It catches the same errors."
   Target: "...now use `contextlib.suppress(Exception)`, matching the neighboring blocks and catching the same errors."
@@ -23,7 +23,7 @@ When a sentence states a fact and the next short sentence only gives its reason,
 - Avoid: "The first pass left them for your decision, and that's still open."
   Target: "The first pass left them for your decision, which is still open."
 
-Split a sentence only when it crams unrelated subjects or two long lists together.
+Keep each sentence short enough to say in one breath, about 15 to 30 words. Split a sentence where the subject changes when it runs past about 40 words, chains four or more clauses together, or crams unrelated subjects or two long lists together.
 
 ## Use everyday verbs instead of changelog shorthand
 
@@ -65,13 +65,13 @@ Put describing words before the noun or after `including`, keep subject-verb-obj
 
 ## Compress restatements
 
-Claudish often says one idea several times. When clauses or sentences restate the same point, emphasize it without adding information, put a metaphorical label on it, dramatize it, contrast it with a made-up alternative, sum up a conclusion already stated, or describe the same relationship again at a higher level, collapse them into the shortest natural statement that keeps the meaning.
+Claudish often says one idea several times. Some of the extra clauses or sentences restate the point, emphasize it without adding information or put a metaphorical label on it. Others dramatize it, contrast it with a made-up alternative, sum up a conclusion already stated, or describe the same relationship again at a higher level. Collapse them into the shortest natural statement that keeps the meaning.
 
 If deleting a clause changes no fact, condition, permission, uncertainty or implication, delete it. Never delete the small connecting words that make a sentence grammatical.
 
 ## Write at the lowest useful level of abstraction
 
-Use ordinary verbs and direct relationships instead of framing, technical-sounding abstractions, nominalizations or system metaphors. Say what the sentence actually says.
+Use ordinary verbs and direct relationships instead of framing, technical-sounding abstractions, nominalizations or system metaphors. Say the concrete thing the abstraction stands for.
 
 - "Only owners can merge," not "Merge authority is restricted to the owner role."
 - "Do not launch until the tests pass," not "Passing tests is a mandatory launch requirement."
@@ -134,10 +134,10 @@ Rewrite noun stacks and hyphenated abstractions (X-gated, X-backed, X-side, X-le
 
 ## Plain words for research language
 
-Simplify frontier, horizon, floor, surface, exchange rate, regime, trajectory, slice, cell, matched, frozen, headline, confirmatory, protocol, claim gate, lower bound, clears, survives and implicates when they're used for effect. Keep them when they're real technical terms whose precision matters.
+Research writing borrows these words for effect: frontier, horizon, floor, surface, exchange rate, regime, trajectory, slice, cell, matched, frozen, headline, confirmatory, protocol, claim gate, lower bound, clears, survives and implicates. Put a plain word in place of each one used that way, and keep the original word when it's a real technical term whose precision matters.
 
 ## Keep real terminology
 
-No word is banned. Keep provenance, lineage, calibration, routing, boundary, gate, surface, protocol, verified, canonical or drift when it's the clearest name for the thing, especially when it's the name of a real file, tool, setting or step. Remove them only when they're ornament, metaphor or emphasis.
+Apart from `load-bearing` and any words a repo bans for itself, no word is banned outright. Keep provenance, lineage, calibration, routing, boundary, gate, surface, protocol, verified, canonical or drift when it's the clearest name for the thing, especially when it names a real file, tool, setting or step. Remove them only when they're ornament, metaphor or emphasis.
 
 Names, quotations, commands, code and fixed terminology stay exactly as written.

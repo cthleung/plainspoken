@@ -1,0 +1,126 @@
+# Stock metaphors and sales words that Claude reaches for in technical prose: a fix that "landed",
+# a check that "surfaces" a bug, "leverage", "robust", "seamlessly", "delve". Each one has a plain
+# word that says what happened. "surface" only counts as a verb with an object ("surfaces the
+# error"), so the noun (an API surface) and the plain "will surface someday" stay quiet. "leverage"
+# only counts as a verb (after "to", a modal or a subject, or opening an instruction), so "more
+# leverage" and "the leverage" stay quiet. A landing page stays quiet, and so does "unpack" for a
+# tarball or a tuple. "more robust" and "robustness" are how changelogs have always said a fix
+# handles more cases, so only the bare sales word counts.
+#
+# The rule matches case by hand instead of with ignorecase: a word with a capital first letter
+# only counts where a sentence starts, and the later words of a phrase have to be lowercase, so a
+# proper noun like a note called "North Star" stays quiet. "spine", "X-gated" and "hard boundary"
+# were dropped, because nearly every hit on real writing was a word list that named them or a
+# literal use.
+extends: existence
+message: "'%s' is a stock word. Say what actually happened, like 'merged', 'shows', 'uses' or 'careful'."
+level: warning
+nonword: true
+scope: ~heading & ~table.header & ~table.cell
+tokens:
+  - '\b(?:(?<![\w,;)\]*`’”-]\s{1,4})S|s)urfac(?:es|ed|ing)\b(?=\s+(?:the|a|an|it|them|this|that|these|those|any|every|each|all|errors?|warnings?|problems?|issues?|bugs?|findings?|failures?)\b)'
+  - '(?<=\b(?:to|will|can|should|would|may|might|must|could|[Ww]e|[Tt]hey|[Yy]ou|also|then)\s+)surface\b(?=\s+(?:the|a|an|it|them|this|that|these|those|any|every|each|all|errors?|warnings?|problems?|issues?|bugs?|findings?|failures?)\b)'
+  - '\b(?:(?<![\w,;)\]*`’”-]\s{1,4})L|l)and(?:ed|s)\b'
+  - '\b(?:(?<![\w,;)\]*`’”-]\s{1,4})L|l)anding\b(?!\s+(?:page|pages|zone|strip|gear|pad|site))'
+  - '\b(?:(?<![\w,;)\]*`’”-]\s{1,4})L|l)everag(?:es|ed|ing)\b'
+  - '(?<=\b(?:to|[Ww]e|[Yy]ou|[Tt]hey|I|can|could|will|would|should|must|may|might|and|or|then|also|just|please|us)\s+)leverage\b'
+  - '(?<=^|[.!?:]\s+)Leverage\b(?=\s+(?:the|a|an|this|that|it|its|our|your|their|every|each)\b)'
+  - '(?<!\b(?:[Mm]ore|[Ll]ess|[Aa]s)\s)\b(?:(?<![\w,;)\]*`’”-]\s{1,4})S|s)treamlin(?:e|es|ed|ing)\b'
+  - '\b(?:(?<![\w,;)\]*`’”-]\s{1,4})S|s)eamless(?:ly)?\b'
+  - '(?<!\b(?:[Mm]ore|[Ll]ess|[Aa]s|[Mm]ost)\s)\b(?:(?<![\w,;)\]*`’”-]\s{1,4})R|r)obust(?:ly)?\b'
+  - '\b(?:(?<![\w,;)\]*`’”-]\s{1,4})C|c)omprehensive(?:ly)?\b'
+  - '\b(?:(?<![\w,;)\]*`’”-]\s{1,4})D|d)elv(?:e|es|ed|ing)\b'
+  - '\b(?:(?<![\w,;)\]*`’”-]\s{1,4})U|u)npack(?:s|ed|ing)?(?=\s+(?:this|that|what|why|how|the\s+(?:idea|claim|question|point|argument|issue|problem|concept|meaning|nuance|difference|distinction|tradeoff|trade-off))\b)'
+  - '\b(?:(?<![\w,;)\]*`’”-]\s{1,4})S|s)moking gun\b'
+  - '\b(?:(?<![\w,;)\]*`’”-]\s{1,4})N|n)orth star\b'
+  - '\b(?:(?<![\w,;)\]*`’”-]\s{1,4})D|d)eep dive\b'
+  - '\b(?:(?<![\w,;)\]*`’”-]\s{1,4})G|g)ame[ -]changer\b'
+  - '\b(?:(?<![\w,;)\]*`’”-]\s{1,4})P|p)aradigm shift\b'
+  - '\b(?:(?<![\w,;)\]*`’”-]\s{1,4})B|b)attle-tested\b'
+  - '\b(?:(?<![\w,;)\]*`’”-]\s{1,4})H|h)olistic(?:ally)?\b'
+  - '\b(?:(?<![\w,;)\]*`’”-]\s{1,4})B|b)est-in-class\b'
+  - '\b(?:(?<![\w,;)\]*`’”-]\s{1,4})U|u)nlock(?:s|ed|ing)?(?=\s+(?:new|more|the\s+ability|a\s+new)\b)'
+tests:
+  - name: fires on surfaces as a verb
+    input: This change surfaces the error in the first line of the report.
+    contains: "'surfaces'"
+  - name: fires on surfaced with an object
+    input: The new check surfaced the error in review, and the fix is in the next commit.
+    contains: "'surfaced'"
+  - name: fires on surface after a modal
+    input: The scan should surface every warning before the merge.
+    contains: "'surface'"
+  - name: fires on landed for a change
+    input: The approval workflow landed last week.
+    contains: "'landed'"
+  - name: fires on lands
+    input: Once the fix lands, the flag can go.
+    contains: "'lands'"
+  - name: fires on leverage and streamline
+    input: We leverage the AST to streamline the scan.
+    contains: "'leverage'"
+  - name: fires on seamlessly, robust and comprehensive
+    input: |
+      It works seamlessly with every editor.
+      The parser is robust to bad input.
+      A comprehensive test suite covers it.
+    contains: "'seamlessly'"
+  - name: fires on delve and unpack
+    input: |
+      Let's delve into the config.
+      To unpack this, look at the baseline first.
+    contains: "'delve'"
+  - name: fires on leverage as a verb
+    input: |
+      You can leverage the cache to skip the second parse.
+      Leverage the cache to skip the second parse.
+    contains: "'leverage'"
+  - name: fires on a capital at the start of a sentence
+    input: The flag is set. Robust parsing is the goal for the next release.
+    contains: "'Robust'"
+  - name: fires in a python comment
+    format: py
+    input: |
+      # This surfaces the error early, so the run stops on the first bad file.
+      value = 1
+    contains: "'surfaces'"
+  - name: stays quiet on a proper noun with capitals
+    input: |
+      Publishing the North Star note is your call.
+      North Star is still a draft in the inbox.
+      The archive mirrors the Comprehensive Perl Archive Network every night.
+    want: ''
+  - name: stays quiet on leverage as a noun
+    input: |
+      The new flag gives users more leverage over the scan.
+      The leverage comes from the shared cache, so nobody pays for it twice.
+    want: ''
+  - name: stays quiet on surface with no object
+    input: |
+      The fix will surface someday, once the branch is merged.
+      Bugs like this surface late, so the nightly run matters.
+      The warning surfaced twice in the old log.
+    want: ''
+  - name: stays quiet on the words the rule dropped
+    about: Nearly every hit on real writing was a word list naming them or a literal use, so these were dropped.
+    input: The approval-gated release path is the spine of the plan, with a hard boundary at review.
+    want: ''
+  - name: stays quiet on surface as a noun
+    input: |
+      The public API surface is three functions.
+      Keep the surface of the config small.
+      Both surfaces of the card are printed.
+    want: ''
+  - name: stays quiet on a landing page and on literal unpacking
+    input: |
+      The landing page links to the install guide.
+      Download the tarball, unpack it and put `vale` on your PATH.
+      Python unpacks the tuple into two names.
+    want: ''
+  - name: stays quiet on ordinary words nearby
+    input: |
+      Unlock the database before the migration runs.
+      The gate checks each edit, and the release is gated on CI in the README.
+      The script builds a full list of the rules.
+      Make the parser more robust against bad input, and the PRNG robustness improved.
+    want: ''

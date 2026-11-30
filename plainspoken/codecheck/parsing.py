@@ -1,7 +1,7 @@
 """Hold the pieces every code rule shares: a finding, a parsed file and where each line sits.
 
 The custom rules and the ruff bridge both hand back Finding objects, and both need to know which
-function or class a line belongs to, so that lives here instead of in either of them.
+function or class a line belongs to, so the shared code lives here instead of in either of them.
 """
 from __future__ import annotations
 
@@ -101,7 +101,7 @@ def read_comments(source: str) -> list[tuple[int, str]]:
 
 
 def list_definitions(tree: ast.Module) -> list[Definition]:
-    """Return every function and class in the tree with its dotted name, nested ones included."""
+    """Return every function and class in the tree with its dotted name, including nested ones."""
     definitions: list[Definition] = []
     pending = [(child, "") for child in tree.body]
     while pending:

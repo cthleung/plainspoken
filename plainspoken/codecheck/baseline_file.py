@@ -6,13 +6,13 @@ to a rule label to a count, and a missing entry means zero.
 
 The folder also has counted-rules.txt, which lists the rule sources the counts came from (custom,
 and ruff when it was installed). A computer without ruff and one with it can then share a
-baseline, because each check only compares the sources both sides counted. The list isn't a
-.json file, so no scanned folder's file can ever have its name.
+baseline, because each check only compares the sources both sides counted. The list is a .txt
+file, so it can never clash with a scanned folder's .json file.
 
 Writing the baseline removes the files of folders the config doesn't list any more, so an old
-file can't bring back counts that a newer file has lowered. When two files still give one path
-different counts, the file the config writes that path to wins, and the check fails until an
-update clears the old file out.
+file can't bring back counts that a newer file has lowered. When two baseline files still give
+one path different counts, the one the config now assigns that path to wins, and the check fails
+until a baseline update removes the old file.
 """
 from __future__ import annotations
 
@@ -56,8 +56,8 @@ class Baseline:
     """Hold the committed counts and the rule sources they came from.
 
     `sources` is None when the folder has no baseline at all, which is a new repo's first run.
-    `conflicts` has one line for each path that two files gave different counts, which the file
-    the config writes that path to settled.
+    `conflicts` has one line for each path that two baseline files gave different counts, settled
+    in favor of the file the config now assigns that path to.
     """
 
     counts: Counts
@@ -325,7 +325,8 @@ def find_moves(
     """Pair each new path with a removed path that had exactly the same counts, new to old.
 
     Renaming or moving a file takes its findings along, so the old path's counts drop to zero and
-    the new path's appear, and pairing them stops a plain rename from reading as a raise. A new
+    the new path's appear. Pairing the two paths keeps a plain rename from looking like a rise in
+    the counts. A new
     file whose counts match a deleted file's pairs the same way, which still leaves every total
     as it was. An old path the scan still read (in `scanned`) is a file that got fixed, so it
     never pairs.
@@ -350,8 +351,8 @@ def find_moves(
 def is_kept_move(key: tuple[str, str], now: FlatCounts, before: FlatCounts) -> bool:
     """Say whether a rise in a kept label is only findings moving over from the plain rule.
 
-    Adding a keep comment turns a short-name into a kept:short-name, and the rule's total for that
-    file doesn't go up, so that counts as a change to record and not as a raise.
+    Adding a keep comment turns a short-name into a kept:short-name without raising the rule's
+    total for that file, so it counts as a change to record and not as a rise.
     """
     path, label = key
     if not label.startswith(KEPT_PREFIX):

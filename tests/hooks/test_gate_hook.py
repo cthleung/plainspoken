@@ -155,6 +155,91 @@ def test_inert_repo_never_imports_the_checker(tmp_path, extra):
     assert result.stdout.strip() == "0 ['plainspoken.config']"
 
 
+UNKNOWN_KEY_CONFIG = '[code]\nfolders = ["src"]\nfolderz = ["lib"]\n'
+
+
+def write_config(tmp_path: Path, text: str) -> Path:
+    """Make a repo with the given `.readability.toml` and return the repo folder."""
+    repo = make_repo(tmp_path / "repo")
+    (repo / ".readability.toml").write_text(text, encoding="utf-8")
+    return repo
+
+
+@pytest.mark.parametrize(
+    "config_text",
+    [UNKNOWN_KEY_CONFIG, "[gate\n", '[prose]\nbanned_words = 5\n'],
+    ids=["unknown-key", "broken-toml", "bad-value"],
+)
+def test_a_markdown_edit_in_a_configured_repo_is_silent(tmp_path, hook_command, config_text):
+    """Never read the config for a file the gate doesn't check, so its problems print nothing."""
+    repo = write_config(tmp_path, config_text)
+    result = run_script(hook_command, make_payload(repo / "docs" / "guide.md"), cwd=repo)
+    assert (result.returncode, result.stdout, result.stderr) == (0, b"", b"")
+
+
+@pytest.mark.parametrize(
+    "config_text",
+    [
+        '[gate]\nenabled = false\n[code]\nfolderz = ["lib"]\n',
+        '[gate]\nenabled = false\n[prose]\nbanned_words = 5\n',
+    ],
+    ids=["unknown-key", "bad-value"],
+)
+def test_gate_turned_off_is_silent_even_when_the_rest_of_the_config_is_wrong(
+    tmp_path, hook_command, config_text
+):
+    repo = write_config(tmp_path, config_text)
+    result = run_script(hook_command, make_payload(repo / "src" / "a.py"), cwd=repo)
+    assert (result.returncode, result.stdout, result.stderr) == (0, b"", b"")
+
+
+def test_a_python_edit_with_the_gate_on_still_reports_an_unknown_key(tmp_path, monkeypatch, capsys):
+    gate_hook = load_gate_hook()
+    repo = write_config(tmp_path, UNKNOWN_KEY_CONFIG)
+    calls = install_fake_gate(monkeypatch, lambda text, readability: 0)
+    # The config module remembers which keys it already reported, so start this test clean.
+    from plainspoken import config
+
+    monkeypatch.setattr(config, "reported_unknown_keys", set())
+    assert run_hook_in_process(monkeypatch, gate_hook, make_payload(repo / "src" / "a.py")) == 0
+    assert [call[0] for call in calls] == ["check_hook"]
+    assert "unknown key code.folderz" in capsys.readouterr().err
+
+
+def test_a_link_named_like_markdown_that_points_at_python_is_checked(tmp_path, monkeypatch):
+    """Follow links before the suffix test, as the code checker does, so the two agree."""
+    gate_hook = load_gate_hook()
+    repo = make_configured_repo(tmp_path)
+    (repo / "src").mkdir()
+    (repo / "src" / "real.py").write_text("x = 1\n", encoding="utf-8")
+    try:
+        (repo / "src" / "alias.md").symlink_to(repo / "src" / "real.py")
+    except OSError:
+        pytest.skip("this system can't make symbolic links")
+    calls = install_fake_gate(monkeypatch, lambda text, readability: 0)
+    run_hook_in_process(monkeypatch, gate_hook, make_payload(repo / "src" / "alias.md"))
+    assert [call[0] for call in calls] == ["check_hook"]
+
+
+@pytest.mark.parametrize("extra", [[], ["--when", "post"]], ids=["pre", "post"])
+def test_a_markdown_edit_imports_nothing_from_plainspoken(tmp_path, extra):
+    repo = write_config(tmp_path, UNKNOWN_KEY_CONFIG)
+    probe = (
+        "import runpy, sys, io\n"
+        f"sys.stdin = io.TextIOWrapper(io.BytesIO({make_payload(repo / 'a.md')!r}.encode()))\n"
+        f"sys.argv = {[str(GATE_HOOK), *extra]!r}\n"
+        "module = runpy.run_path(sys.argv[0])\n"
+        "code = module['main']()\n"
+        "loaded = sorted(name for name in sys.modules if name.startswith('plainspoken'))\n"
+        "print(code, loaded)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", probe], capture_output=True, text=True, timeout=30
+    )
+    assert result.stderr == ""
+    assert result.stdout.strip() == "0 []"
+
+
 def test_relative_file_path_is_read_from_the_payload_cwd(tmp_path):
     gate_hook = load_gate_hook()
     repo = make_repo(tmp_path / "repo")

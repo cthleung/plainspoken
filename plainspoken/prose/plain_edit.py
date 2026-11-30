@@ -5,19 +5,25 @@
     plain_edit.py DRAFT.md --model sonnet  use another Claude model
     plain_edit.py DRAFT.md --keep "^Signed-off-by:"   one more kind of line to leave untouched
 
-The editor sees only the draft and the method in config/plain-english-method.md, because it runs
-as its own Claude Code session with no tools and only the MCP servers given on its command line,
-which are none. It starts in an empty folder and loads settings only from that folder's project
-files, which don't exist, so it reads no user settings and none of the calling session's rules or
-history reach it, and it uses whatever Claude login the `claude` command already has.
+The editor runs as its own Claude Code session with no tools and no MCP servers, so all it sees
+is the draft and the method in config/plain-english-method.md. That session starts in an empty
+temporary folder and loads only project settings, which that folder doesn't have, so no user
+settings and none of the calling session's rules or history reach it. It still uses the Claude
+login the `claude` command already has.
 
-Lines that have to stay exact (issue links like `Closes #12`, plus any pattern from `--keep` or
-from `keep_patterns` in the `[prose]` table of `.readability.toml`) are lifted out before the
-edit and put back after it, because an editor can reword such a line along with the rest.
+Some lines have to stay exact, like issue links (`Closes #12`) and anything matching a pattern
+from `--keep` or from `keep_patterns` in the `[prose]` table of `.readability.toml`. Those lines
+are lifted out before the edit and put back after it, because an editor can reword them along
+with the rest.
 
-Exit code 0 means the edit kept every name in backticks and every number. 2 means the edit was
-written but something was lost, and the lost items are listed. 1 means there is no edit. 64 means
-the command line itself was wrong, so nothing ran.
+After the edit, the shipped Vale rules check the result for leftover shorthand, and the script
+lists anything they find at warning level or above. When Vale isn't installed, a short list of
+patterns does that check instead.
+
+Exit code 0 means the edit kept every name in backticks and every number. Exit code 2 means the
+edit was written but something was lost, and the script lists what. Exit code 1 means the edit
+failed and no file was written. Exit code 64 means the command line itself was wrong, so nothing
+ran.
 """
 from __future__ import annotations
 
@@ -34,6 +40,7 @@ from pathlib import Path
 from typing import NoReturn
 
 from plainspoken.config import load_config
+from plainspoken.prose import vale_runner
 from plainspoken.resources import find_shipped
 
 METHOD_FILE = find_shipped("config/plain-english-method.md")
@@ -58,7 +65,13 @@ TASK = (
     "\n\n<method>\n{method}\n</method>\n\n<body>\n{body}\n</body>\n"
 )
 
-# Deterministic checks for leftover Claudish shorthand in the edited output.
+# Vale levels worth reporting after an edit. Suggestions are left out, since they're too noisy for
+# a one-line summary.
+REPORTED_LEVELS = frozenset({"warning", "error"})
+# A rule like LongSentence matches a whole sentence, so a long match is cut to its opening words.
+SHOWN_MATCH_LENGTH = 60
+# The fallback check for leftover Claudish shorthand when Vale isn't installed. The Vale rules in
+# styles/Plainspoken are the real check, and these only cover their most common cases.
 SHORTHAND_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("changelog verb",
      re.compile(r"`[^`\n]+`\s+(?:gains|joins)\b|\b(?:note|snippet|chunk)s?\s+carr(?:y|ies)\b")),
@@ -136,20 +149,51 @@ class LostFacts:
         return {kind: items for kind, items in kinds.items() if items}
 
 
-def shorthand_warnings(text: str, keep_patterns: list[str] | None = None) -> list[str]:
-    """Return the leftover Claudish shorthand in the prose, skipping kept lines and code blocks."""
-    patterns = KEEP_PATTERNS if keep_patterns is None else keep_patterns
-    cleaned = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
-    prose_lines = [
-        line for line in cleaned.split("\n")
-        if not any(re.search(pattern, line.strip()) for pattern in patterns)
-    ]
-    prose = "\n".join(prose_lines)
+def blank_kept_lines(text: str, patterns: list[str]) -> str:
+    """Empty every line that matches a keep pattern, so the line numbers stay the same."""
+    return "\n".join(
+        "" if any(re.search(pattern, line.strip()) for pattern in patterns) else line
+        for line in text.split("\n")
+    )
+
+
+def pattern_warnings(text: str) -> list[str]:
+    """Return what SHORTHAND_PATTERNS find in the text, after taking out the code blocks."""
+    without_code = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
     warnings: list[str] = []
     for label, pattern in SHORTHAND_PATTERNS:
-        for match in pattern.finditer(prose):
+        for match in pattern.finditer(without_code):
             warnings.append(f"{label}: {match.group(0)!r}")
     return warnings
+
+
+def describe_finding(finding: vale_runner.ValeFinding) -> str:
+    """Name the rule, the line and what it matched, cutting a long match short."""
+    matched = finding.matched
+    if len(matched) > SHOWN_MATCH_LENGTH:
+        matched = matched[:SHOWN_MATCH_LENGTH].rstrip() + "..."
+    return f"{finding.rule} on line {finding.line}: {matched!r}"
+
+
+def shorthand_warnings(text: str, keep_patterns: list[str] | None = None) -> list[str]:
+    """Return the leftover Claudish shorthand in the prose, skipping kept lines and code blocks.
+
+    The shipped Vale rules do the check when Vale is installed, so this and `plainspoken-prose`
+    always agree. Without Vale, or when a Vale run fails, SHORTHAND_PATTERNS do it instead.
+    """
+    patterns = KEEP_PATTERNS if keep_patterns is None else keep_patterns
+    checked = blank_kept_lines(text, patterns)
+    vale = vale_runner.find_vale()
+    if vale is None:
+        return pattern_warnings(checked)
+    try:
+        vale_run = vale_runner.lint_text(checked, suffix=".md", vale=vale)
+    except vale_runner.ValeError:
+        return pattern_warnings(checked)
+    return [
+        describe_finding(finding) for finding in vale_run.findings
+        if finding.level in REPORTED_LEVELS
+    ]
 
 
 def reply_text(output: str) -> str:

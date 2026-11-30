@@ -1,14 +1,26 @@
+# A file that "scans at 0" or "lints clean" is a count or a verdict clipped into a verb. A time
+# ("checks at 3 AM") or a share ("scans at 50%") isn't a count, so it stays quiet.
 extends: existence
-message: "Say 'has N findings' instead of '%s'."
+message: "Say 'has N findings' or 'has no findings' instead of '%s'."
 level: warning
 nonword: true
 scope: ~heading & ~table.header & ~table.cell
 tokens:
-  - '\bscans at \d+\b'
+  - '\b(?:scan|lint|check|audit|test)(?:s|ed)?\s+at\s+\d+\b(?!\s*(?:[:%.]\d|%|am\b|pm\b|AM\b|PM\b|o.clock\b|percent\b|fps\b|Hz\b|ms\b|seconds?\b|minutes?\b))'
+  - '\b(?:scan|lint|check|audit)(?:s|ed)?\s+clean\b(?=\s*(?:[.,;:)]|$|\s+(?:now|again|on|under|with|after)\b))'
 tests:
   - name: fires on scans at a number
     input: The new test file scans at 0.
     contains: "'scans at 0'"
+  - name: fires on lints at a number
+    input: After the fix the whole folder lints at 0, and the old file is gone.
+    contains: "'lints at 0'"
+  - name: fires on scans clean
+    input: The branch scans clean now.
+    contains: "'scans clean'"
+  - name: fires on lints clean at the end of a sentence
+    input: Every doc in the repo lints clean.
+    contains: "'lints clean'"
   - name: fires in a python docstring
     format: py
     input: |
@@ -19,5 +31,14 @@ tests:
           """
     contains: Plainspoken.TelegraphicScan
   - name: stays quiet on the spoken version
-    input: The new test file has 0 findings.
+    input: The new test file has 0 findings, and every doc in the repo has none.
+    want: ''
+  - name: stays quiet on a time, a share or a rate
+    input: |
+      The job checks at 3 AM and again at 15:30.
+      The sampler scans at 50% of the files.
+      The camera scans at 60 fps.
+    want: ''
+  - name: stays quiet on clean as an object
+    input: Check clean installs on a fresh computer before the release.
     want: ''

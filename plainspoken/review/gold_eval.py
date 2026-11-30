@@ -6,8 +6,8 @@ reviewer the blind file only. Then `plainspoken-gold-eval score --out DIR ANSWER
 answers, and it exits 0 only when every example came back right.
 
 The gold set and the reviewer's brief ship with plainspoken, in the plugin's review/ folder and
-inside the installed package. A repo can
-test against its own gold set instead by naming it under `[review]` in its `.readability.toml`:
+inside the installed package. A repo can test against its own gold set instead by naming it
+under `[review]` in its `.readability.toml`:
 
     [review]
     gold_set = "docs/style gold set.md"

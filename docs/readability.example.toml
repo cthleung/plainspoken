@@ -4,7 +4,7 @@
 #
 # Every key is optional. Paths and globs are relative to the folder that holds this file, always
 # use forward slashes, and may contain spaces. In a glob, * matches inside one folder or file name,
-# ? matches one character, and ** matches any number of folders, none included, so docs/**/*.md
+# ? matches one character, and ** matches zero or more folders, so docs/**/*.md
 # matches docs/a.md as well as docs/guides/b.md. A glob that matches a folder also matches
 # everything inside it, so "stories" and "stories/**" exclude the same files.
 
@@ -55,8 +55,9 @@ vale = true
 # template's fixed lines go here.
 keep_patterns = ["^Signed-off-by:", "^Release note:"]
 
-# Words or phrases this repo bans on top of the ones plainspoken ships. Each one is matched as a
-# whole word, in any case, and is reported as an error, so a repo can ban its own house words.
+# Words or phrases this repo bans on top of `load-bearing`, the one plainspoken ships. Each one is
+# matched as a whole word, in any case, and is reported as an error, so a repo can ban its own
+# house words.
 banned_words = ["synergy", "circle back"]
 
 [review]

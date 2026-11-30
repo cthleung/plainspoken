@@ -1,8 +1,9 @@
 """Scan a repo's code for the readability rules and report what comes up.
 
 Run `plainspoken-scan --all` for counts per rule and per folder, `plainspoken-scan PATH` for the
-findings in some files or folders, `--json` for every finding as JSON, `--check` to hold the counts
-to the ratchet's baseline, and `--update-baseline` to lower the baseline once problems are fixed.
+findings in some files or folders, and `--json` for every finding as JSON. `--check` holds the
+counts to the ratchet's baseline, and `--update-baseline` lowers the baseline once problems are
+fixed.
 The repo's `.readability.toml` is found from the working folder, or given with `--config`.
 Reporting always exits 0, and only `--check` and a refused `--update-baseline` exit 1. A file
 that doesn't parse is skipped with one line naming it, and the ratchet keeps its old counts.

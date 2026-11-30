@@ -74,7 +74,7 @@ Version 3.28.1 is the one plainspoken's tests run against. Anything from 3.24 on
 
 ### Download the Python grammar
 
-Vale reads comments and docstrings in Python files through a small grammar file, and it doesn't come with Vale. Without it Vale can skip a one-line docstring, so plainspoken prints a note when the grammar is missing. Download it once with `--sync`, from the plugin's folder:
+Vale reads comments and docstrings in Python files through a small grammar file that doesn't come with Vale itself. Without it Vale can skip a one-line docstring, so plainspoken prints a note when the grammar is missing. Download it once with `--sync`, from the plugin's folder:
 
 ```
 "$(ls -d ~/.claude/plugins/cache/plainspoken/plainspoken/*/ | tail -1)scripts/run.sh" plainspoken.prose.vale_runner --sync
@@ -118,12 +118,12 @@ paths = ["*.md", "docs/**/*.md", "shop/**/*.py"]
 | `[code] baseline` | the folder for the ratchet's counts, `.readability/baseline` by default |
 | `[names] frozen` | names something outside the code reads, so the scanner never asks to rename them |
 | `[prose] exclude` | globs the Vale rules leave alone, such as fiction or quoted material |
-| `[prose] banned_words` | words or phrases your repo bans on top of the shipped ones, reported as errors |
+| `[prose] banned_words` | words or phrases your repo bans on top of plainspoken's own `load-bearing`, reported as errors |
 | `[prose] keep_patterns` | regexes for lines the edit pass leaves exact, on top of the issue links it always keeps |
 | `[review] gold_set` | your own gold set for the reviewer's blind test, relative to the config |
 | `[gate] enabled` | `false` turns the edit gate off and keeps the rest |
 
-A banned word is matched as a whole word in any case, so `banned_words = ["synergy"]` flags "Synergy" but leaves "synergyish" alone. The words stay in your repo's config, and plainspoken only ships the few words any repo would ban.
+A banned word is matched as a whole word in any case, so `banned_words = ["synergy"]` flags "Synergy" but leaves "synergyish" alone. Your repo's words stay in its own config, and the only word plainspoken itself bans is `load-bearing`.
 
 ### Take the first baseline
 
@@ -133,7 +133,7 @@ The ratchet remembers how many problems each file has, and from then on a count 
 plainspoken-scan --update-baseline --allow-raise
 ```
 
-That writes `.readability/baseline/`, and the files in it belong in git. After that, `plainspoken-scan --check` exits 1 when any count differs from the baseline, and `plainspoken-scan --update-baseline` lowers the baseline after you fix things. `--allow-raise` lets every raise through, which is what a new repo needs to start with the problems it already has, so keep it for the first baseline. Renaming or moving a file with findings doesn't need it, because a file whose counts move to a new path unchanged counts as a move. Without a baseline, both commands point you at it.
+That writes `.readability/baseline/`, and the files in it belong in git. After that, `plainspoken-scan --check` exits 1 when any count differs from the baseline, and `plainspoken-scan --update-baseline` lowers the baseline after you fix things. `--allow-raise` lets counts go up, which an existing repo needs when it records the problems it already has, so keep it for the first baseline. You don't need it when you rename or move a file with findings, because the scanner treats the same counts turning up at a new path as a move. Without a baseline, both commands point you at it.
 
 The baseline also records in `counted-rules.txt` whether ruff was installed when it was written. A computer without ruff and one with it can share the same baseline, because each check compares only the rules both of them counted, and prints one line saying so. A file that doesn't parse is skipped with one line naming it, and its counts stay as they were.
 
@@ -170,7 +170,7 @@ repos:
       - id: plainspoken-prose
 ```
 
-Put a tag in `rev` instead of `main` once the repo has one. pre-commit installs plainspoken into its own environment, and the package brings the Vale rules along, so both hooks work without a clone. The first hook stops a commit whose staged Python files add a code problem the last commit didn't have, and the second lints staged docs, comments and docstrings. Both do nothing, without a word, in a repo without a `.readability.toml`, and the second one skips itself with one line when Vale isn't installed. Vale itself isn't a Python package, so install it on the computer as section 3 shows.
+Put a tag in `rev` instead of `main` once the repo has one. pre-commit installs plainspoken into its own environment, and the package brings the Vale rules along, so both hooks work without a clone. The first hook stops a commit whose staged Python files add a code problem the last commit didn't have, and the second lints staged docs, comments and docstrings. Both stay silent in a repo without a `.readability.toml`, and the second one prints a one-line note and skips its check when Vale isn't installed. Vale itself isn't a Python package, so install it on the computer as section 3 shows.
 
 The prose hook lints each staged file as a whole, so an older error in a file you touched stops the commit too, while warnings print without stopping it. To stop on warnings as well, add `args: [--strict]` under the hook's `id`. pre-commit's environment has no Python grammar, so the prose hook notes that and reads comments by their delimiters, which can miss a one-line docstring.
 
@@ -199,7 +199,7 @@ That prints one `Plainspoken.ChangelogVerb` warning. The rule only fires on a na
 printf '{"tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/shop/new.py","content":"q = 1\\n"}}' "$PWD" "$PWD" | /path/to/plainspoken/scripts/gate.sh; echo "exit $?"
 ```
 
-Exit 2 and a message mean the gate blocked the edit, and exit 0 with nothing printed means it let the edit through. In a repo with no `.readability.toml` you always get exit 0 and nothing printed, which is how an inactive repo should look.
+Exit 2 and a message mean the gate blocked the edit, and exit 0 with nothing printed means it let the edit through. In a repo with no `.readability.toml` you always get exit 0 and nothing printed, which is how an inactive repo should look. The edit gate and the commit check don't run ruff, so ruff's rules are held to the baseline only by `plainspoken-scan --check`, which is why that scan belongs in CI.
 
 **The edit pass.** `/plainspoken:plain-edit DRAFT.md` rewrites a finished draft in a fresh Claude session and reports any name in backticks or number that went missing.
 

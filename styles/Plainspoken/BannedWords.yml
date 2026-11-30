@@ -1,3 +1,5 @@
+# Words no repo needs, at error level. Each one is a metaphor that Claude reaches for and people
+# rarely use for the literal thing. A repo adds its own words under `[prose] banned_words`.
 extends: existence
 message: "'%s' is a stock metaphor. Name the real thing instead."
 level: error
@@ -5,14 +7,13 @@ ignorecase: true
 scope: ~heading & ~table.header & ~table.cell
 tokens:
   - load-bearing
-  - scaffolding
 tests:
   - name: fires on load-bearing
     input: This check is load-bearing for the release.
     contains: "'load-bearing'"
-  - name: fires on scaffolding
-    input: The scaffolding around the parser can go now.
-    contains: "'scaffolding'"
+  - name: fires on Load-bearing in another case
+    input: Load-bearing checks run first.
+    contains: "'Load-bearing'"
   - name: fires in a python docstring
     about: Without the Python grammar Vale can skip a one-line docstring, so this one has two lines.
     format: py
@@ -25,4 +26,8 @@ tests:
     contains: Plainspoken.BannedWords
   - name: stays quiet on the plain version
     input: The release can't ship without this check.
+    want: ''
+  - name: stays quiet on scaffolding, which is a real engineering term
+    about: Scaffolding was banned here once, but project templates and test setup use the word plainly.
+    input: Generate the migration scaffolding with the CLI, then fill in the two functions.
     want: ''
