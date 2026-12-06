@@ -21,7 +21,7 @@ done_folders = ["mypackage/core"]
 exclude = ["mypackage/vendored/**", "mypackage/generated_*.py"]
 
 # The folders that hold your tests. They're scanned like any other folder, so list them in
-# folders too. Setting this changes three things. A function named test_ something in these
+# folders too, and plainspoken prints a warning when one is missing from there. Setting this changes three things. A function named test_ something in these
 # folders never gets a data-clump finding, because pytest hands it fixtures by parameter name, but
 # it still counts toward one, so a helper that shares its parameters is flagged. The data-clump and
 # duplicate-code rules compare the tests only with each other and the code only with itself, since
