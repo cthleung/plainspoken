@@ -11,6 +11,7 @@ The file has five tables, and every key is optional:
     folders = ["mypackage", "tools/build scripts"]  # folders the code scanner reads
     done_folders = ["mypackage/core"]  # clean folders, where any new finding blocks
     exclude = ["mypackage/vendored/**"]  # globs the scanner skips
+    tests = ["tests"]  # scanned folders that hold tests, checked apart from the code
     baseline = ".readability/baseline"  # the folder in the repo that holds the ratchet's counts
 
     [names]
@@ -64,11 +65,13 @@ SKIPPED_FOLDERS = frozenset({
     "__pycache__", ".git", ".venv", "venv", "node_modules", ".tox", ".mypy_cache", ".ruff_cache",
     ".pytest_cache",
 })
+# The characters that make a config entry a glob instead of a plain folder or file path.
+GLOB_CHARACTERS = frozenset("*?[")
 # The Vale rules read Markdown and Python files, and nothing else.
 LINTED_SUFFIXES = (".md", ".py")
 
 KNOWN_KEYS = {
-    "code": {"folders", "done_folders", "exclude", "baseline"},
+    "code": {"folders", "done_folders", "exclude", "tests", "baseline"},
     "names": {"glossary", "glossary_file", "glossary_heading", "frozen"},
     "prose": {
         "paths", "exclude", "vale", "keep_patterns", "banned_words", "long_sentence_words",
@@ -95,12 +98,14 @@ def make_empty_glossary() -> Mapping[str, str]:
 class CodeConfig:
     """Hold the `[code]` table: which folders the scanner reads and which ones are fully clean.
 
-    `baseline` is the folder for the ratchet's counts, relative to the config's folder.
+    `tests` names the scanned folders that hold tests, and `baseline` is the folder for the
+    ratchet's counts, both relative to the config's folder.
     """
 
     folders: tuple[str, ...] = ()
     done_folders: tuple[str, ...] = ()
     exclude: tuple[str, ...] = ()
+    tests: tuple[str, ...] = ()
     baseline: str = DEFAULT_BASELINE
 
 
@@ -319,17 +324,23 @@ def read_code_table(reader: TableReader) -> CodeConfig:
     """Build the `[code]` settings from the parsed file, refusing a baseline outside the repo.
 
     `--update-baseline` writes and deletes files in the baseline folder, so a config in a cloned
-    repo mustn't be able to point it anywhere else on the computer.
+    repo mustn't be able to point it anywhere else on the computer. A tests entry has to name a
+    folder, because each folder inside it gets its own baseline file and a glob has no such folder.
     """
     baseline = reader.read_string("code", "baseline") or DEFAULT_BASELINE
     if not stays_inside(baseline):
         raise reader.fail(
             f"[code] baseline has to stay inside the repo, and {baseline!r} doesn't"
         )
+    tests = reader.read_strings("code", "tests")
+    for entry in tests:
+        if GLOB_CHARACTERS.intersection(entry) or not stays_inside(entry):
+            raise reader.fail(f"[code] tests lists folders in the repo, and {entry!r} isn't one")
     return CodeConfig(
         folders=reader.read_strings("code", "folders"),
         done_folders=reader.read_strings("code", "done_folders"),
         exclude=reader.read_strings("code", "exclude"),
+        tests=tests,
         baseline=baseline,
     )
 

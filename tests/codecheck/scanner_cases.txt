@@ -123,3 +123,13 @@ pass | duplicate-code | total = 0\ntotal += 1\ntotal += 1\ntotal += 1\ntotal += 
 pass | short-name | def search(query, k):\n    """Search for the query."""
 flag | short-name | def search(query, n):\n    """Search for the query."""
 pass | abbreviation | msg = read()
+
+# keeps on the comment lines just above a docstring cover that docstring
+flag | kept:dash | def run():\n    # style: keep dash - the text is a fixed schema\n    """Run it — now."""
+pass | dash | def run():\n    # style: keep dash - the text is a fixed schema\n    """Run it — now."""
+flag | kept:dash | # style: keep dash - the text is a fixed schema\n# A second comment line.\n"""Hold it.\n\nA line — with a dash.\n"""
+flag | dash | # style: keep dash - the text is a fixed schema\n\n"""Hold it — now."""
+flag | dash | # style: keep dash - the text is a fixed schema\ndef run(): """Run it — now."""
+flag | dash | def run():\n    # style: keep dash - the text is a fixed schema\n    """Run it — now."""; return 1
+flag | dash | def run():\n    # style: keep dash - the text is a fixed schema\n    """Run it — now."""  # a note
+flag | dash | def run():\n    # style: keep dash\n    """Run it — now."""

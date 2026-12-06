@@ -13,7 +13,9 @@ from plainspoken.codecheck.parsing import (
     Definition,
     Finding,
     ParsedFile,
+    read_keeps,
 )
+from plainspoken.codecheck.rules import RULES
 
 EM_DASH = "\u2014"
 EN_DASH = "\u2013"
@@ -56,6 +58,43 @@ def list_docstrings(parsed: ParsedFile) -> list[tuple[ast.Constant, str]]:
         if docstring is not None:
             docstrings.append((docstring, definition.qualname))
     return docstrings
+
+
+def list_docstring_keeps(parsed: ParsedFile) -> list[tuple[ast.Constant, dict[int, set[str]]]]:
+    """Return each docstring that has keeps on the comment lines just above it, mapped by line.
+
+    No comment can go inside a docstring, and ruff reports its docstring rules on the docstring's
+    first line, so a keep for a docstring finding sits on its own line above the opening quotes.
+    A docstring has to start on its own line, so one on the same line as its def never takes
+    the comments above the def. It also needs nothing after its closing quotes, because a keep
+    above it covers that whole last line. Only rules the scanner knows count, so a keep line with
+    a made-up label can't hide a line from the long-function rule.
+    """
+    line_keeps = read_keeps(parsed.comments)
+    comment_lines = parsed.find_comment_lines()
+    found = []
+    for docstring, _ in list_docstrings(parsed):
+        if not stands_alone(parsed, docstring):
+            continue
+        keeps_above = {}
+        line = docstring.lineno - 1
+        while line in comment_lines:
+            known_rules = line_keeps.get(line, set()) & RULES.keys()
+            if known_rules:
+                keeps_above[line] = known_rules
+            line -= 1
+        if keeps_above:
+            found.append((docstring, keeps_above))
+    return found
+
+
+def stands_alone(parsed: ParsedFile, docstring: ast.Constant) -> bool:
+    """Say whether a docstring has its lines to itself, with nothing before or after its quotes."""
+    # ast counts columns in UTF-8 bytes, so each line is cut as bytes.
+    if parsed.lines[docstring.lineno - 1].encode()[:docstring.col_offset].strip():
+        return False
+    closing_line = parsed.lines[(docstring.end_lineno or docstring.lineno) - 1]
+    return not closing_line.encode()[docstring.end_col_offset:].strip()
 
 
 def check_fstring_conditionals(parsed: ParsedFile) -> list[Finding]:
@@ -140,15 +179,21 @@ def check_comment_dashes(parsed: ParsedFile) -> list[Finding]:
     ]
 
 
-def count_body_lines(parsed: ParsedFile, node: ast.AST) -> int:
-    """Count a function's body lines, leaving out its docstring and its blank lines."""
+def count_body_lines(parsed: ParsedFile, node: ast.AST, keep_lines: set[int]) -> int:
+    """Count a function's body lines, leaving out its docstring, blank lines and docstring keeps.
+
+    The keep lines just above a nested function's docstring are notes to the scanner rather than
+    code, so they don't make the function around them any longer. Every other comment still
+    counts, whether it looks like a keep or not.
+    """
     body = node.body
     if find_docstring_node(node) is not None:
         body = body[1:]
     if not body:
         return 0
-    rows = parsed.lines[body[0].lineno - 1:node.end_lineno]
-    return sum(1 for row in rows if row.strip())
+    first = body[0].lineno
+    rows = enumerate(parsed.lines[first - 1:node.end_lineno], start=first)
+    return sum(1 for line, row in rows if row.strip() and line not in keep_lines)
 
 
 def count_params(node: ast.AST) -> int:
@@ -209,12 +254,14 @@ def measure_nesting(statements: list[ast.AST], depth: int) -> tuple[int, int]:
     return deepest, deepest_line
 
 
-def check_function_size(parsed: ParsedFile, definition: Definition) -> list[Finding]:
+def check_function_size(
+    parsed: ParsedFile, definition: Definition, keep_lines: set[int]
+) -> list[Finding]:
     """Flag one function for a long body, too many parameters or deep nesting."""
     node = definition.node
     scope = definition.qualname
     findings = []
-    body_lines = count_body_lines(parsed, node)
+    body_lines = count_body_lines(parsed, node, keep_lines)
     if body_lines > LONG_FUNCTION_LINES:
         detail = f"{body_lines} lines"
         findings.append(parsed.make_finding("long-function", node.lineno, detail, scope))
@@ -231,10 +278,11 @@ def check_function_size(parsed: ParsedFile, definition: Definition) -> list[Find
 
 def check_sizes(parsed: ParsedFile) -> list[Finding]:
     """Run the size rules over every function in the file."""
+    keep_lines = {line for _, keeps in list_docstring_keeps(parsed) for line in keeps}
     findings = []
     for definition in parsed.definitions:
         if isinstance(definition.node, FUNCTION_TYPES):
-            findings += check_function_size(parsed, definition)
+            findings += check_function_size(parsed, definition, keep_lines)
     return findings
 
 

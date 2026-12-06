@@ -11,7 +11,7 @@
 [code]
 # The folders the code scanner, the ratchet and the edit gate read. Leave it empty to turn the
 # code checks off and keep only the prose ones.
-folders = ["mypackage", "tools/build scripts"]
+folders = ["mypackage", "tools/build scripts", "tests"]
 
 # Folders whose code is fully clean, so the edit gate blocks any new finding there at all instead
 # of only a kind of problem the file didn't have before.
@@ -19,6 +19,16 @@ done_folders = ["mypackage/core"]
 
 # Globs the code scanner skips inside those folders, such as vendored or generated code.
 exclude = ["mypackage/vendored/**", "mypackage/generated_*.py"]
+
+# The folders that hold your tests. They're scanned like any other folder, so list them in
+# folders too. Setting this changes three things. A function named test_ something in these
+# folders never gets a data-clump finding, because pytest hands it fixtures by parameter name, but
+# it still counts toward one, so a helper that shares its parameters is flagged. The data-clump and
+# duplicate-code rules compare the tests only with each other and the code only with itself, since
+# a test often repeats the code it checks. And each folder inside a tests folder gets its own
+# baseline file once it has findings, named like tests-unit.json for tests/unit, with the files
+# directly in tests/ counted in tests.json. Leave it out and every scanned file counts as code.
+tests = ["tests"]
 
 # The folder that holds the ratchet's counts, one JSON file per folder above. It has to be inside
 # the repo, and it belongs in git.

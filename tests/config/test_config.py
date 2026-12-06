@@ -24,6 +24,7 @@ FULL_CONFIG = """
 folders = ["mypackage", "tools/build scripts"]
 done_folders = ["mypackage/core"]
 exclude = ["mypackage/vendored/**"]
+tests = ["tests", "./mypackage/tests/"]
 baseline = "checks/counts"
 
 [names]
@@ -121,6 +122,7 @@ def test_reads_every_key(tmp_path):
     assert readability.code.folders == ("mypackage", "tools/build scripts")
     assert readability.code.done_folders == ("mypackage/core",)
     assert readability.code.exclude == ("mypackage/vendored/**",)
+    assert readability.code.tests == ("tests", "./mypackage/tests/")
     assert dict(readability.names.glossary) == {"cfg": "settings", "msg": "message"}
     assert readability.names.glossary_file is None
     assert readability.names.frozen == ("user_id", "created_at")
@@ -153,6 +155,7 @@ def test_the_example_config_in_the_docs_has_only_known_keys(capsys):
 def test_defaults_when_the_file_is_empty(tmp_path):
     readability = read_config(make_repo(tmp_path / "repo", "") / CONFIG_NAME)
     assert readability.code.folders == ()
+    assert readability.code.tests == ()
     assert dict(readability.names.glossary) == {}
     assert readability.names.glossary_heading == DEFAULT_GLOSSARY_HEADING
     assert readability.prose.paths == ()
@@ -304,6 +307,14 @@ def test_a_baseline_outside_the_repo_is_refused(tmp_path, baseline):
     """Refuse a [code] baseline that would make --update-baseline write outside the repo."""
     text = f'[code]\nbaseline = "{baseline}"\n'
     with pytest.raises(ConfigError, match=r"\[code\] baseline has to stay inside"):
+        read_config(make_repo(tmp_path / "repo", text) / CONFIG_NAME)
+
+
+@pytest.mark.parametrize("entry", ["tests/*", "**/tests", "test[s]", ".", "../tests", "/tests"])
+def test_a_tests_entry_that_is_not_a_folder_in_the_repo_is_refused(tmp_path, entry):
+    """Refuse a glob or a path outside the repo in [code] tests, naming the entry."""
+    text = f'[code]\ntests = ["{entry}"]\n'
+    with pytest.raises(ConfigError, match=r"\[code\] tests lists folders in the repo"):
         read_config(make_repo(tmp_path / "repo", text) / CONFIG_NAME)
 
 

@@ -1,8 +1,9 @@
 """Read, compare and write the ratchet's baseline counts.
 
 The baseline folder comes from the repo's config, `.readability/baseline` by default. It has one
-JSON file per scanned folder, plus root.json for files only a glob covers. Each maps a posix path
-to a rule label to a count, and a missing entry means zero.
+JSON file per scanned folder, plus root.json for files only a glob covers. With `[code] tests`,
+each folder inside a tests folder has its own file too, like tests-unit.json for tests/unit. Each
+file maps a posix path to a rule label to a count, and a missing entry means zero.
 
 The folder also has counted-rules.txt, which lists the rule sources the counts came from (custom,
 and ruff when it was installed). A computer without ruff and one with it can then share a
@@ -39,6 +40,11 @@ FOLDER_SEPARATOR = "__"
 
 Counts = dict[str, dict[str, int]]
 FlatCounts = dict[tuple[str, str], int]
+
+# Each folder inside a tests folder gets its own file, so tests/unit's counts go in tests-unit.json.
+TESTS_SEPARATOR = "-"
+# A stand-in file name, for asking which baseline file a configured folder's files go to.
+ANY_FILE = "any.py"
 
 SOURCES_FILE = "counted-rules.txt"
 SOURCES_HEADER = (
@@ -79,6 +85,29 @@ def name_baseline_file(folder: str) -> str:
     if not folder:
         return f"{ROOT_FOLDER}.json"
     return folder.replace("/", FOLDER_SEPARATOR) + ".json"
+
+
+def name_tests_file(tests_folder: str, inner: str) -> str:
+    """Return the baseline file name for a folder inside a tests folder, like tests-unit.json.
+
+    With no inner folder, it's the tests folder's own file, which holds the files right inside it.
+    """
+    own_name = name_baseline_file(tests_folder)
+    if not inner:
+        return own_name
+    return own_name.removesuffix(".json") + TESTS_SEPARATOR + inner + ".json"
+
+
+def find_owner_file(path: str, settings: CodeSettings) -> str:
+    """Return the name of the baseline file the config writes a path's counts to.
+
+    A path in a tests folder goes with the folder it sits in there, so each one has its own file,
+    and any other path goes with its configured folder.
+    """
+    tests_folder, inner = settings.split_tests_path(path)
+    if tests_folder:
+        return name_tests_file(tests_folder, inner)
+    return name_baseline_file(settings.folder_of(path))
 
 
 def count_findings(findings: list[Finding]) -> Counts:
@@ -186,7 +215,7 @@ def load_baseline(folder: Path, settings: CodeSettings | None = None) -> Baselin
     if settings is not None:
         def owner_of(path: str) -> str:
             """Return the file name the config writes a path's counts to."""
-            return name_baseline_file(settings.folder_of(path))
+            return find_owner_file(path, settings)
     counts, conflicts = merge_files(read_files(folder), folder, owner_of)
     return Baseline(counts, read_sources(folder), conflicts)
 
@@ -218,23 +247,62 @@ def write_baseline(
 ) -> None:
     """Write the counts out, one file per scanned folder plus root.json, with sorted keys.
 
-    counted-rules.txt goes next to them, naming the rule sources the counts came from, and the
-    files of folders the config no longer lists are removed afterwards.
+    A folder inside a tests folder gets its own file once it has counts, and keeps it from then
+    on, so fixing its last finding leaves an empty file. counted-rules.txt goes next to them,
+    naming the rule sources the counts came from, and the files of folders the config no longer
+    lists are removed afterwards.
     """
     folder = settings.baseline_dir
     folder.mkdir(parents=True, exist_ok=True)
-    sources_text = SOURCES_HEADER + "".join(f"{source}\n" for source in sources)
-    (folder / SOURCES_FILE).write_text(sources_text, encoding="utf-8", newline="\n")
-    file_names = [name_baseline_file(name) for name in plain_folders(settings.folders)]
-    grouped: dict[str, Counts] = {name: {} for name in [*file_names, name_baseline_file("")]}
+    grouped: dict[str, Counts] = {name: {} for name in list_kept_files(settings, folder)}
     for path, labels in counts.items():
         kept_labels = {label: count for label, count in labels.items() if count > 0}
         if kept_labels:
-            grouped[name_baseline_file(settings.folder_of(path))][path] = kept_labels
+            grouped.setdefault(find_owner_file(path, settings), {})[path] = kept_labels
+    if needs_sources_file(folder, set(grouped), sources):
+        sources_text = SOURCES_HEADER + "".join(f"{source}\n" for source in sources)
+        (folder / SOURCES_FILE).write_text(sources_text, encoding="utf-8", newline="\n")
     for name, folder_counts in grouped.items():
         text = json.dumps(folder_counts, indent=2, sort_keys=True) + "\n"
         (folder / name).write_text(text, encoding="utf-8", newline="\n")
     remove_stale_files(folder, set(grouped))
+
+
+def list_kept_files(settings: CodeSettings, folder: Path) -> list[str]:
+    """Return the baseline files a write always rewrites, even with no counts in them.
+
+    That's root.json, one file per configured folder, and every file already in the folder that
+    belongs to a tests folder, so a tests folder's file never vanishes when its counts reach zero.
+    """
+    names = [name_baseline_file("")]
+    names += [
+        find_owner_file(f"{entry}/{ANY_FILE}", settings)
+        for entry in plain_folders(settings.folders)
+    ]
+    tests_files = [name_tests_file(tests_folder, "") for tests_folder in settings.tests]
+    for baseline_path in sorted(folder.glob("*.json")):
+        if any(is_tests_file(baseline_path.name, own_name) for own_name in tests_files):
+            names.append(baseline_path.name)
+    return list(dict.fromkeys(names))
+
+
+def is_tests_file(file_name: str, own_name: str) -> bool:
+    """Say whether a file name is a tests folder's own file or one of the files for its folders."""
+    inner_start = own_name.removesuffix(".json") + TESTS_SEPARATOR
+    return file_name == own_name or file_name.startswith(inner_start)
+
+
+def needs_sources_file(folder: Path, written: set[str], sources: tuple[str, ...]) -> bool:
+    """Say whether a write puts counted-rules.txt in the folder.
+
+    A folder of counts without the list already reads as every source. When this write rewrites
+    every count file there and still counts every source, the list would add nothing, so it isn't
+    added, and a baseline folder kept without one stays that way.
+    """
+    if (folder / SOURCES_FILE).exists() or tuple(sources) != EVERY_SOURCE:
+        return True
+    existing = {baseline_path.name for baseline_path in folder.glob("*.json")}
+    return not existing or not existing <= written
 
 
 def remove_stale_files(folder: Path, written: set[str]) -> None:
@@ -261,12 +329,18 @@ def is_old_baseline_file(baseline_path: Path) -> bool:
 
 
 def could_hold(file_name: str, path: str) -> bool:
-    """Say whether a folder above a path would have its counts written to this file name."""
+    """Say whether a folder above a path would have its counts written to this file name.
+
+    A tests folder's name for a folder inside it, like tests-unit.json, counts too.
+    """
     folders = path.split("/")[:-1]
-    return any(
-        name_baseline_file("/".join(folders[:end])) == file_name
-        for end in range(1, len(folders) + 1)
-    )
+    names = set()
+    for end in range(1, len(folders) + 1):
+        above = "/".join(folders[:end])
+        names.add(name_baseline_file(above))
+        if end < len(folders):
+            names.add(name_tests_file(above, folders[end]))
+    return file_name in names
 
 
 def flatten(counts: Counts, sources: tuple[str, ...] = EVERY_SOURCE) -> FlatCounts:

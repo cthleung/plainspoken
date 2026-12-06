@@ -115,6 +115,7 @@ paths = ["*.md", "docs/**/*.md", "shop/**/*.py"]
 | --- | --- |
 | `[code] done_folders` | folders whose code must stay completely clean, so any new finding blocks |
 | `[code] exclude` | globs the scanner skips, such as vendored or generated code |
+| `[code] tests` | the scanned folders that hold tests, so test functions skip `data-clump`, the tests and the code are compared apart, and each folder inside gets its own baseline file |
 | `[code] baseline` | the folder for the ratchet's counts, `.readability/baseline` by default |
 | `[names] frozen` | names something outside the code reads, so the scanner never asks to rename them |
 | `[prose] exclude` | globs the Vale rules leave alone, such as fiction or quoted material |
@@ -135,7 +136,7 @@ plainspoken-scan --update-baseline --allow-raise
 
 That writes `.readability/baseline/`, and the files in it belong in git. After that, `plainspoken-scan --check` exits 1 when any count differs from the baseline, and `plainspoken-scan --update-baseline` lowers the baseline after you fix things. `--allow-raise` lets counts go up, which an existing repo needs when it records the problems it already has, so keep it for the first baseline. You don't need it when you rename or move a file with findings, because the scanner treats the same counts turning up at a new path as a move. Without a baseline, both commands point you at it.
 
-The baseline also records in `counted-rules.txt` whether ruff was installed when it was written. A computer without ruff and one with it can share the same baseline, because each check compares only the rules both of them counted, and prints one line saying so. A file that doesn't parse is skipped with one line naming it, and its counts stay as they were.
+The baseline also records in `counted-rules.txt` whether ruff was installed when it was written. A computer without ruff and one with it can share the same baseline, because each check compares only the rules both of them counted, and prints one line saying so. A baseline folder with counts and no `counted-rules.txt` reads as counting both, so an update that still counts both leaves the file out. A file that doesn't parse is skipped with one line naming it, and its counts stay as they were.
 
 Everywhere this page says `plainspoken-scan`, `plainspoken-prose` and `plainspoken-gate`, you can run them after a pip install (section 6), or from the plugin's folder as `scripts/run.sh plainspoken.codecheck.scan` and `scripts/run.sh plainspoken.prose.vale_runner`.
 

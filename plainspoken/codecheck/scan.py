@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from plainspoken.codecheck import baseline_file, ruff_bridge
-from plainspoken.codecheck.file_rules import check_file
+from plainspoken.codecheck.file_rules import check_file, list_docstring_keeps
 from plainspoken.codecheck.name_rules import check_names
 from plainspoken.codecheck.parsing import (
     Finding,
@@ -157,9 +157,24 @@ def check_custom(parsed_files: list[ParsedFile]) -> list[Finding]:
     return findings
 
 
+def read_file_keeps(parsed: ParsedFile) -> dict[int, set[str]]:
+    """Map each line to the rules kept there, by a keep on the line or just above its docstring.
+
+    A keep on its own comment line just above a docstring covers every line of that docstring,
+    since no comment can go inside one.
+    """
+    keeps = read_keeps(parsed.comments)
+    for docstring, keeps_above in list_docstring_keeps(parsed):
+        kept_rules = set().union(*keeps_above.values())
+        last_line = docstring.end_lineno or docstring.lineno
+        for docstring_line in range(docstring.lineno, last_line + 1):
+            keeps.setdefault(docstring_line, set()).update(kept_rules)
+    return keeps
+
+
 def apply_keeps(findings: list[Finding], parsed_files: list[ParsedFile]) -> list[Finding]:
-    """Relabel each finding whose line has a keep comment for its rule as "kept:<rule>"."""
-    keeps_of = {parsed.path: read_keeps(parsed.comments) for parsed in parsed_files}
+    """Relabel each finding with a keep comment for its rule as "kept:<rule>"."""
+    keeps_of = {parsed.path: read_file_keeps(parsed) for parsed in parsed_files}
     relabeled = []
     for finding in findings:
         kept_rules = keeps_of.get(finding.path, {}).get(finding.line, set())

@@ -19,17 +19,19 @@ CLUMP_FUNCTIONS = 3
 DUPLICATE_RUN = 5
 LISTED_PARTNERS = 5
 PLACEHOLDER = "_"
+TEST_PREFIX = "test_"
 BLOCK_FIELDS = ("body", "orelse", "finalbody")
 
 
 @dataclass(frozen=True)
 class Signature:
-    """Record one function's parameter names and where the function is."""
+    """Record one function's parameter names, where the function is and whether it's a test."""
 
     path: str
     scope: str
     line: int
     names: frozenset[str]
+    is_test: bool = False
 
 
 @dataclass(frozen=True)
@@ -52,9 +54,14 @@ class Block:
 
 
 def list_signatures(parsed_files: list[ParsedFile]) -> list[Signature]:
-    """Return every function's named parameters, leaving out `self`, `cls`, `_` and star ones."""
+    """Return every function's named parameters, leaving out `self`, `cls`, `_` and star ones.
+
+    A function named `test_` something in a tests folder is marked as a test. A function nested
+    inside a test is a helper, so only its own name counts.
+    """
     signatures = []
     for parsed in parsed_files:
+        in_tests = parsed.settings.is_test_path(parsed.path)
         for definition in parsed.definitions:
             node = definition.node
             if not isinstance(node, FUNCTION_TYPES):
@@ -62,7 +69,8 @@ def list_signatures(parsed_files: list[ParsedFile]) -> list[Signature]:
             arguments = node.args
             every_arg = [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]
             names = frozenset(arg.arg for arg in every_arg) - {*SELF_NAMES, PLACEHOLDER}
-            signature = Signature(parsed.path, definition.qualname, node.lineno, names)
+            is_test = in_tests and node.name.startswith(TEST_PREFIX)
+            signature = Signature(parsed.path, definition.qualname, node.lineno, names, is_test)
             signatures.append(signature)
     return signatures
 
@@ -95,7 +103,12 @@ def rank_clump(clump: Clump) -> tuple[int, int, list[str]]:
 
 
 def check_data_clumps(parsed_files: list[ParsedFile]) -> list[Finding]:
-    """Flag every function whose parameters include a clump, once each, naming the shared set."""
+    """Flag every function whose parameters include a clump, once each, naming the shared set.
+
+    Test functions are never flagged, because pytest hands them their fixtures by parameter name,
+    so their parameters can't become one object. They still count toward a clump, so a fixture or
+    helper that shares their parameters is flagged as usual.
+    """
     signatures = list_signatures(parsed_files)
     clumps_of: dict[int, list[Clump]] = {}
     for clump in find_clumps(signatures):
@@ -103,8 +116,10 @@ def check_data_clumps(parsed_files: list[ParsedFile]) -> list[Finding]:
             clumps_of.setdefault(position, []).append(clump)
     findings = []
     for position, clumps in sorted(clumps_of.items()):
-        clump = pick_clump(clumps)
         signature = signatures[position]
+        if signature.is_test:
+            continue
+        clump = pick_clump(clumps)
         detail = f"{', '.join(sorted(clump.names))} (in {len(clump.members)} functions)"
         findings.append(
             Finding("data-clump", signature.path, signature.scope, detail, signature.line)
@@ -306,7 +321,27 @@ def is_inside_covered(blocks: list[Block], covered: dict[int, set[int]], block: 
 
 
 def check_repo(parsed_files: list[ParsedFile]) -> list[Finding]:
-    """Run both repo-wide rules over the files, and fill in each duplicate's scope."""
+    """Run both repo-wide rules over the files, comparing the code and the tests apart.
+
+    A test often repeats the lines or the parameters of the code it checks, so comparing the two
+    would flag the code for matching its own tests. Each side is only compared with itself, which
+    also lets a clean-up of the tests lower their counts without touching the code.
+    """
+    findings = []
+    for group in split_code_from_tests(parsed_files):
+        findings += check_group(group)
+    return findings
+
+
+def split_code_from_tests(parsed_files: list[ParsedFile]) -> list[list[ParsedFile]]:
+    """Split the files into the code and the tests, leaving out a group with no files."""
+    tests = [parsed for parsed in parsed_files if parsed.settings.is_test_path(parsed.path)]
+    code = [parsed for parsed in parsed_files if not parsed.settings.is_test_path(parsed.path)]
+    return [group for group in (code, tests) if group]
+
+
+def check_group(parsed_files: list[ParsedFile]) -> list[Finding]:
+    """Run both repo-wide rules over one group of files, and fill in each duplicate's scope."""
     by_path = {parsed.path: parsed for parsed in parsed_files}
     findings = check_data_clumps(parsed_files)
     for finding in check_duplicate_code(parsed_files):

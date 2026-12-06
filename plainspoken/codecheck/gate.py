@@ -256,9 +256,12 @@ def check_after_hook(text: str, readability: ReadabilityConfig) -> int:
 
 
 def load_commit_settings(config_path: str) -> CodeSettings | None:
-    """Return the settings for a commit check, or None when no config covers the working folder."""
+    """Return the settings for a commit check, or None when no config covers the working folder.
+
+    `[gate] enabled = false` only turns off the edit gate, so the commit check still runs then.
+    """
     readability = read_config(config_path) if config_path else load_config(Path.cwd())
-    if readability is None or not readability.gate.enabled:
+    if readability is None:
         return None
     return read_code_settings(readability)
 
