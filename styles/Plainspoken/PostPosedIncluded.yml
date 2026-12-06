@@ -1,0 +1,58 @@
+# A group of three or more words set off by a comma and closed by "included" (", the ones added
+# after review included,", ", every test file under tests included,"). A one-word or two-word
+# group (", you included", ", Safari included", ", private ones included") is an everyday idiom, so
+# it stays quiet. A passive "is included", "was also included" or "merged and included" is a verb,
+# not a post-posed modifier, so it stays quiet too, which also means a group that ends in "and"
+# (", tests and docs included,") isn't caught.
+extends: existence
+message: "Put 'including' before the group ('including the tests') instead of '%s' after it."
+level: warning
+nonword: true
+scope: ~heading & ~table.header & ~table.cell
+tokens:
+  - '(?<=,\s+(?:[^\s,.;:!?()]+[ \t\n]+){3,10})(?<!\b(?:is|are|was|were|be|been|being|get|gets|got|not|also|already|now|still|all|fully|just|and|or)\s)included\b(?=\s*(?:[,.;:)(]|$))'
+tests:
+  - name: fires on included after the group
+    input: Every check, the ones added after the review included, passes.
+    contains: Plainspoken.PostPosedIncluded
+  - name: fires when the group holds a code span
+    input: Every flag, the ones under `--debug` included, passes.
+    contains: Plainspoken.PostPosedIncluded
+  - name: fires on a long group with no the
+    input: Read every changed file whole, every test file under tests included, so you see the context.
+    contains: Plainspoken.PostPosedIncluded
+  - name: fires on a three-word group
+    input: The scan reads every folder, the hidden ones included.
+    contains: Plainspoken.PostPosedIncluded
+  - name: fires in a python comment
+    format: py
+    input: |
+      # Every check, the ones added after the review included, passes.
+      value = 1
+    contains: Plainspoken.PostPosedIncluded
+  - name: stays quiet on a one-word or two-word group
+    about: A short group like this is an everyday idiom, so only a group of three or more words counts.
+    input: |
+      The script runs for everyone on the team, you included.
+      The page renders the same in each browser we test, Safari included.
+      Read every changed file whole, tests included, so you see the context.
+      The whole team signed off, me included.
+      Every function gets one, private ones included, and every module gets one too.
+      Short names are out, `e` included (`error` is the usual one).
+    want: ''
+  - name: stays quiet on the spoken version
+    input: Every check, including the ones added after review, passes.
+    want: ''
+  - name: stays quiet on a plain included
+    input: The fix is included in the next release.
+    want: ''
+  - name: stays quiet on a passive included after a comma
+    input: |
+      If you install the wheel, the grammar is included.
+      Once the build finishes, the docs are also included.
+      After the review, both fixes were included.
+      The fix was reviewed, merged and included.
+    want: ''
+  - name: stays quiet when included is followed by more words
+    input: In the next release, the fix is included for every user.
+    want: ''

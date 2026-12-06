@@ -1,0 +1,48 @@
+# An inverted "So is `X`." or "Neither does `X`." puts a name in backticks after its verb, which
+# reads as a changelog note. Only a name in backticks counts, because "So is the new one." is
+# ordinary speech. Markdown code spans reach the rule as runs of asterisks.
+extends: existence
+message: "Keep subject-verb order ('`X` is also ...') instead of opening with '%s'."
+level: warning
+nonword: true
+scope: ~heading & ~table.header & ~table.cell
+tokens:
+  - '(?m)(?<=^|[.!?]\s+|^[ \t]*(?:[-*]|#+|""")[ \t]*)(?:So|Neither|Nor)\s+(?:is|are|was|were|does|do|did|has|have)(?=\s+(?:`|\*))'
+tests:
+  - name: fires at the start of a list item
+    input: |
+      - So is `--help` for the main command.
+    contains: Plainspoken.InvertedSoIs
+  - name: fires after another sentence
+    input: The output matches. So is `--help` for the main command.
+    contains: Plainspoken.InvertedSoIs
+  - name: fires on So does and Neither does
+    input: |
+      The parser skips empty files. So does `scan_tree`.
+      The old hook never writes. Neither does `gate.py`.
+    contains: Plainspoken.InvertedSoIs
+  - name: fires in a python comment
+    format: py
+    input: |
+      # So is `--help` for the main command.
+      value = 1
+    contains: Plainspoken.InvertedSoIs
+  - name: fires at the start of a docstring
+    format: py
+    input: |
+      def run():
+          """So is `--help` for the main command.
+
+          It runs first.
+          """
+    contains: Plainspoken.InvertedSoIs
+  - name: stays quiet on the spoken version
+    input: |
+      - `--help` for the main command is also unchanged.
+    want: ''
+  - name: stays quiet when no code follows
+    input: |
+      So is the plan still on?
+      The old build is slow. So is the new one.
+      Nobody reads the log. Neither do I.
+    want: ''

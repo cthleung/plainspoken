@@ -1,0 +1,98 @@
+# A rename note written as "`old_name` is `new_name`." Both names have to look like identifiers,
+# with an underscore, a dot or a capital inside them, the first one has to open its sentence or
+# clause, and the second one has to end it (an optional "now" may follow). That keeps a value
+# statement quiet ("`log_level` is `info`", "In dry-run mode, `target_dir` is `source_dir`"), and
+# "`old` is now `new`" is the spoken fix, so it stays quiet too. The rule reads the raw Markdown,
+# because Vale hands ordinary rules a code span as a run of asterisks, and Python comments and
+# docstrings keep their backticks, so they're read as they are.
+extends: script
+message: "Say what changed: 'was renamed to' or 'is now', not '`old` is `new`'."
+level: warning
+scope:
+  - raw.md
+  - comment
+script: |
+  text := import("text")
+  matches := []
+  name := "`([A-Za-z_][A-Za-z0-9_.]*)`"
+  pattern := name + "\\s+is\\s+" + name + "(?:\\s+now)?(?:[.,;:]|\\s*$)"
+  opener := "(?:^\\s*(?:[-*+]\\s+|[0-9]+[.)]\\s+|>\\s*|#+\\s*|\"\"\"\\s*)?|[.!?:;]\\s+|,\\s+(?:and|but|while|so|then)\\s+)$"
+  looks_like_identifier := func(word) {
+    return text.contains(word[1:], "_") || text.contains(word[1:], ".") || text.re_match("[a-z0-9][A-Z]", word)
+  }
+  in_fence := false
+  offset := 0
+  for line in text.split(scope, "\n") {
+    stripped := text.trim_space(line)
+    if text.has_prefix(stripped, "```") || text.has_prefix(stripped, "~~~") {
+      in_fence = !in_fence
+    } else if !in_fence && !text.has_prefix(stripped, "|") && !text.has_prefix(stripped, "<") {
+      found := text.re_find(pattern, line, -1)
+      if found != undefined {
+        for hit in found {
+          old := hit[1].text
+          new := hit[2].text
+          opens := text.re_match(opener, line[:hit[0].begin])
+          if opens && looks_like_identifier(old) && looks_like_identifier(new) {
+            matches = append(matches, {begin: offset + hit[0].begin, end: offset + hit[0].end})
+          }
+        }
+      }
+    }
+    offset += len(line) + 1
+  }
+tests:
+  - name: fires on a rename written as a sentence in markdown
+    input: |
+      - `old_name` is `new_name`, and the helper moved too.
+    contains: Plainspoken.TelegraphicRename
+  - name: fires on a dotted name and a trailing now
+    input: |
+      The settings file moved. `config.toml` is `settings.toml` now.
+    contains: Plainspoken.TelegraphicRename
+  - name: fires on a class rename after and
+    input: |
+      The helper was split, and `RowReader` is `RowLoader`.
+    contains: Plainspoken.TelegraphicRename
+  - name: puts the alert on the right column after non-ASCII text
+    about: The script works in bytes while Vale reports characters, so this case pins the column.
+    input: "Été ‘notes’ 漢字\n\nThe café 漢字 “note”: `old_name` is `new_name`.\n"
+    want: '3:21:Plainspoken.TelegraphicRename:Say what changed: ''was renamed to'' or ''is now'', not ''`old` is `new`''.'
+  - name: stays quiet on the spoken version
+    input: |
+      - `old_name` was renamed to `new_name`, and the helper moved too.
+      - `old_name` is now `new_name`.
+    want: ''
+  - name: stays quiet on a value statement
+    input: |
+      By default, `log_format` is `json`, and `log_level` is `info`.
+      In dry-run mode, `target_dir` is `source_dir`.
+      The default for `timeout` is `None`.
+      `log_level` is `info`.
+    want: ''
+  - name: stays quiet inside a code fence
+    input: |
+      ```text
+      `old_name` is `new_name`.
+      ```
+    want: ''
+  - name: fires in a python comment
+    format: py
+    input: |
+      # `old_name` is `new_name`.
+      value = 1
+    contains: Plainspoken.TelegraphicRename
+  - name: stays quiet on a string in python code
+    format: py
+    input: |
+      NOTE = "`old_name` is `new_name`."
+    want: ''
+  - name: fires in a python docstring
+    format: py
+    input: |
+      def run():
+          """Run it.
+
+          `old_name` is `new_name`.
+          """
+    contains: Plainspoken.TelegraphicRename

@@ -1,0 +1,19 @@
+# Hooks other repos can use through pre-commit (https://pre-commit.com). pre-commit installs
+# plainspoken with pip, and the wheel carries the Vale rules. Both hooks read the repo's
+# .readability.toml and do nothing at all, without a word, in a repo without one.
+
+# Stops a commit whose staged Python files add a code problem that HEAD didn't have.
+- id: plainspoken-scan
+  name: plainspoken code check
+  entry: plainspoken-gate --when commit
+  language: python
+  types: [python]
+  pass_filenames: false
+
+# Runs the Vale rules on the staged docs, comments and docstrings, and skips with one line when
+# Vale isn't installed. --configured-only skips a staged file no .readability.toml covers.
+- id: plainspoken-prose
+  name: plainspoken prose check
+  entry: plainspoken-prose --configured-only
+  language: python
+  types_or: [markdown, python]

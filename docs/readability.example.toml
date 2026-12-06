@@ -1,0 +1,70 @@
+# An example .readability.toml with every key plainspoken reads. Put the file at the root of the
+# repo you want checked. A repo without one is left alone: the edit gate lets every edit through
+# and nothing gets added to the session.
+#
+# Every key is optional. Paths and globs are relative to the folder that holds this file, always
+# use forward slashes, and may contain spaces. In a glob, * matches inside one folder or file name,
+# ? matches one character, and ** matches zero or more folders, so docs/**/*.md
+# matches docs/a.md as well as docs/guides/b.md. A glob that matches a folder also matches
+# everything inside it, so "stories" and "stories/**" exclude the same files.
+
+[code]
+# The folders the code scanner, the ratchet and the edit gate read. Leave it empty to turn the
+# code checks off and keep only the prose ones.
+folders = ["mypackage", "tools/build scripts"]
+
+# Folders whose code is fully clean, so the edit gate blocks any new finding there at all instead
+# of only a kind of problem the file didn't have before.
+done_folders = ["mypackage/core"]
+
+# Globs the code scanner skips inside those folders, such as vendored or generated code.
+exclude = ["mypackage/vendored/**", "mypackage/generated_*.py"]
+
+# The folder that holds the ratchet's counts, one JSON file per folder above. It has to be inside
+# the repo, and it belongs in git.
+baseline = ".readability/baseline"
+
+[names]
+# The rename glossary: each short name the scanner flags, and what it usually becomes. Give it
+# here as a table, or read it from a markdown table in another file with glossary_file, but not
+# both, because plainspoken refuses a file that has both.
+glossary = { cfg = "settings", msg = "message", e = "error" }
+
+# The markdown way: plainspoken reads the table under this heading, up to the next heading, and
+# takes the short names from its first column.
+# glossary_file = "CONTRIBUTING.md"
+# glossary_heading = "### Rename glossary"
+
+# Names that something outside the Python code reads, like keys saved to disk, CLI flags or a
+# tool's parameters, so a rename would break it. The scanner never asks to rename these.
+frozen = ["user_id", "created_at"]
+
+[prose]
+# Globs for the files the Vale rules lint. Python files listed here get their comments and
+# docstrings linted, never their code.
+paths = ["*.md", "docs/**/*.md", "mypackage/**/*.py"]
+
+# Globs the Vale rules leave alone, such as fiction, quoted material or test fixtures.
+exclude = ["stories", "docs/quotes/**"]
+
+# false turns the Vale pass off for this repo while keeping the code checks.
+vale = true
+
+# Regular expressions for lines the edit pass (/plainspoken:plain-edit) leaves exactly as they are,
+# on top of the issue links (Part of, Closes, Fixes or Resolves #12) it always keeps. A PR
+# template's fixed lines go here.
+keep_patterns = ["^Signed-off-by:", "^Release note:"]
+
+# Words or phrases this repo bans on top of `load-bearing`, the one plainspoken ships. Each one is
+# matched as a whole word, in any case, and is reported as an error, so a repo can ban its own
+# house words.
+banned_words = ["synergy", "circle back"]
+
+[review]
+# A gold set for the code-smell reviewer's blind test, instead of the one in the plugin. The path
+# is relative to this file.
+gold_set = "docs/style gold set.md"
+
+[gate]
+# false lets every edit through, while the pre-commit hook and CI still run.
+enabled = true

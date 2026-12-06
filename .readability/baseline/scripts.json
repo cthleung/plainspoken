@@ -1,0 +1,5 @@
+{
+  "scripts/gate_hook.py": {
+    "blind-except": 2
+  }
+}

@@ -1,0 +1,56 @@
+# "ask" as a noun ("#12's ask", "the reviewer's ask", "the ask") is meeting shorthand for what
+# someone asked for. "Let's ask" and "it's ask-only" use the verb, so they stay quiet.
+extends: existence
+message: "Say what was asked for ('what #12 asked for') instead of '%s'."
+level: warning
+nonword: true
+scope: ~heading & ~table.header & ~table.cell
+tokens:
+  - "#\\d+['\u2019]s\\s+asks?\\b"
+  - "\\b(?!(?i:let|it|that|what|who|he|she|there|here|where|how|one)['\u2019]s)[A-Za-z]\\w*['\u2019]s\\s+(?:(?:main|original|first|real|only|big)\\s+)?asks?\\b(?![\\w-])"
+  - "\\b(?i:the|their|our|your|his|her)\\s+(?:(?:main|original|first|real|only)\\s+)?asks?\\b(?![\\w-])"
+tests:
+  - name: fires on the possessive ask
+    input: "That matches #12's ask, and the new test passes."
+    contains: Plainspoken.AskNoun
+  - name: fires on a curly apostrophe
+    input: "That matches #12\u2019s ask."
+    contains: Plainspoken.AskNoun
+  - name: fires on a person's ask
+    input: "The reviewer's ask was a shorter docstring."
+    contains: Plainspoken.AskNoun
+  - name: fires on the ask
+    input: The ask is a second test for the empty folder.
+    contains: Plainspoken.AskNoun
+  - name: fires on their original ask
+    input: This covers their original ask and nothing more.
+    contains: Plainspoken.AskNoun
+  - name: fires in a list item
+    input: |
+      - That matches #12's ask.
+    contains: Plainspoken.AskNoun
+  - name: fires in a python comment
+    format: py
+    input: |
+      # That matches #12's ask.
+      value = 1
+    contains: Plainspoken.AskNoun
+  - name: stays quiet on the spoken version
+    input: "That matches what #12 asked for, and the new test passes."
+    want: ''
+  - name: stays quiet on the verb
+    input: |
+      Let's ask the owner first, and if it's unclear, ask in the channel.
+      That's ask-only, so nothing runs until someone answers.
+      Users who ask for help get a link, and the bot will ask again later.
+    want: ''
+  - name: stays quiet in a heading
+    input: |
+      # Notes on #12's ask
+    want: ''
+  - name: stays quiet in a table
+    input: |
+      | Issue | Note |
+      |---|---|
+      | 12 | #12's ask |
+    want: ''

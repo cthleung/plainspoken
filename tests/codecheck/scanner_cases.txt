@@ -1,0 +1,125 @@
+# One case per line: flag | <rule> | <python source>, or pass | <rule> | <python source>.
+# A flag case must give at least one finding with that rule, and a pass case must give none.
+# The cases run with the fixture settings in test_scanner.py, which has its own glossary and
+# a few made-up packages on disk for the shadowed-name cases.
+# Write a newline inside the source as \n, an em dash as \u2014 and an en dash as \u2013.
+
+# short-name
+flag | short-name | e = 1
+flag | short-name | for p in pieces:\n    print(p)
+flag | short-name | try:\n    run()\nexcept ValueError as e:\n    print(e)
+flag | short-name | names = [n for n in pieces]
+flag | short-name | def run(p):\n    """Run it."""
+flag | short-name | sorted(pieces, key=lambda p: p.name)
+flag | short-name | with open(path) as f:\n    read(f)
+flag | short-name | if (n := count()) > 2:\n    print(n)
+flag | short-name | import datetime as dt
+flag | short-name | x = 1  # style: keep short-name
+pass | short-name | for _ in range(3):\n    run()
+pass | short-name | ok = check()
+pass | short-name | for piece in pieces:\n    print(piece)
+pass | short-name | import os\nimport re
+pass | short-name | def run(self, cls):\n    """Run it."""
+pass | short-name | x = 1  # style: keep short-name - the key is stored in a saved file
+flag | kept:short-name | x = 1  # style: keep short-name - the key is stored in a saved file
+pass | kept:short-name | x = 1  # style: keep short-name
+
+# abbreviation
+flag | abbreviation | cfg = load()
+flag | abbreviation | def run(tmpl):\n    """Run it."""
+flag | abbreviation | for tmpl in templates:\n    print(tmpl)
+flag | abbreviation | import datetime as _dt
+pass | abbreviation | pid = 1\ncwd = "."\nurl = ""
+pass | abbreviation | def run(*args, **kwargs):\n    """Run it."""
+pass | abbreviation | settings = load()
+pass | abbreviation | db = connect()
+
+# shadowed-name
+flag | shadowed-name | def run(type):\n    """Run it."""
+flag | shadowed-name | import catalog\n\ncatalog = 3
+flag | shadowed-name | from store import notes\n\ndef run(store):\n    """Run it."""
+pass | shadowed-name | def run(store):\n    """Run it."""
+pass | shadowed-name | catalog = 3
+flag | shadowed-name | import json\n\ndef run():\n    """Run it."""\n    json = 1
+flag | shadowed-name | from shared import config\n\nconfig = config.load()
+flag | shadowed-name | for all in groups:\n    print(all)
+pass | shadowed-name | import catalog\nfrom shared import config
+pass | shadowed-name | class Hit:\n    """Hold a hit."""\n\n    id: str\n    type: str
+pass | shadowed-name | settings = config.load()
+pass | shadowed-name | from shared.config import load\n\nloaded = load()
+
+# import-alias
+flag | import-alias | from jobs import apply as apply_mod
+flag | import-alias | import numpy as np
+pass | import-alias | from jobs import apply
+pass | import-alias | import os.path as path
+pass | import-alias | from datetime import datetime\nimport datetime as dates
+pass | import-alias | from jobs import search as job_search\nfrom catalog import search as catalog_search
+
+# fstring-conditional
+flag | fstring-conditional | label = f"{count} {'chat' if count == 1 else 'chats'}"
+flag | fstring-conditional | label = f"""{count}\n{'x' if wide else 'y'}"""
+pass | fstring-conditional | gift_note = " (gift wrapped)" if gift else ""\nshow(f"printing order{gift_note}")
+pass | fstring-conditional | label = f"{'a'}" if wide else "b"
+
+# assigned-lambda
+flag | assigned-lambda | say = lambda message: print(message)
+flag | assigned-lambda | say: object = lambda: 1
+pass | assigned-lambda | ordered = sorted(pieces, key=lambda piece: piece.name)
+pass | assigned-lambda | def say(message):\n    """Print a message."""\n    print(message)
+
+# missing-docstring
+flag | missing-docstring | def run():\n    pass
+flag | missing-docstring | """Hold the report run."""\n\ndef outer():\n    """Run the outer part."""\n    def inner():\n        pass
+flag | missing-docstring | """Hold a class."""\n\nclass Report:\n    """Build the report."""\n\n    def _private(self):\n        pass
+flag | missing-docstring | import os
+pass | missing-docstring | """Hold the report run."""\n\ndef run():\n    """Run it."""
+pass | missing-docstring | 
+pass | missing-docstring | """Hold a class with no docstring of its own."""\n\nclass Report:\n    pass
+
+# docstring-sections
+flag | docstring-sections | def copy(source):\n    """Copy the folder.\n\n    Args:\n        source: Source path.\n    """
+flag | docstring-sections | def copy():\n    """Copy the folder.\n\n    Returns:\n        Path to the copy.\n    """
+flag | docstring-sections | def copy():\n    """Copy the folder.\n\n    Parameters\n    ----------\n    """
+pass | docstring-sections | def copy():\n    """Copy the folder.\n\n    Returns are counted once a day, and it returns the path of the copy.\n    """
+pass | docstring-sections | def run():\n    """Check the order.\n\n    It returns 0 when the label printed and 1 when it failed.\n    """
+
+# dash
+flag | dash | count = 1  # one per run \u2014 never more
+flag | dash | def run():\n    """Run the report \u2013 the whole of it."""
+flag | dash | """Hold the report run \u2014 all of it."""
+pass | dash | # 1. Apply whatever the reviewer ticked in the last report, and stop if that fails.
+pass | dash | count = 1  # one per run - never more
+pass | dash | label = "a \u2014 b"
+
+# long-function
+flag | long-function | def add():\n    """Add up the numbers."""\n    total = 0\n    total = total + 0\n    total = total + 1\n    total = total + 2\n    total = total + 3\n    total = total + 4\n    total = total + 5\n    total = total + 6\n    total = total + 7\n    total = total + 8\n    total = total + 9\n    total = total + 10\n    total = total + 11\n    total = total + 12\n    total = total + 13\n    total = total + 14\n    total = total + 15\n    total = total + 16\n    total = total + 17\n    total = total + 18\n    total = total + 19\n    total = total + 20\n    total = total + 21\n    total = total + 22\n    total = total + 23\n    total = total + 24\n    total = total + 25\n    total = total + 26\n    total = total + 27\n    total = total + 28\n    total = total + 29\n    total = total + 30\n    total = total + 31\n    total = total + 32\n    total = total + 33\n    total = total + 34\n    total = total + 35\n    total = total + 36\n    total = total + 37\n    total = total + 38\n    total = total + 39\n    total = total + 40\n    return total
+pass | long-function | def add():\n    """Add up the numbers."""\n    total = 0\n    total = total + 0\n    total = total + 1\n    total = total + 2\n    total = total + 3\n    total = total + 4\n    total = total + 5\n    total = total + 6\n    total = total + 7\n    total = total + 8\n    total = total + 9\n    total = total + 10\n    total = total + 11\n    total = total + 12\n    total = total + 13\n    total = total + 14\n    total = total + 15\n    total = total + 16\n    total = total + 17\n    total = total + 18\n    total = total + 19\n    total = total + 20\n    total = total + 21\n    total = total + 22\n    total = total + 23\n    total = total + 24\n    total = total + 25\n    total = total + 26\n    total = total + 27\n    total = total + 28\n    total = total + 29\n    total = total + 30\n    total = total + 31\n    total = total + 32\n    total = total + 33\n    total = total + 34\n    total = total + 35\n    total = total + 36\n    total = total + 37\n\n\n    return total
+
+# many-params
+flag | many-params | def run(first, second, third, fourth, fifth, sixth):\n    """Run it."""
+flag | many-params | def run(first, second, *rest, fourth, fifth, **extra):\n    """Run it."""
+pass | many-params | def run(self, first, second, third, fourth, fifth):\n    """Run it."""
+pass | many-params | def run(first, second, third, fourth, fifth):\n    """Run it."""
+
+# deep-nesting
+flag | deep-nesting | def run():\n    """Run it."""\n    if one:\n        for piece in pieces:\n            while piece:\n                with lock:\n                    pass
+flag | deep-nesting | def run():\n    """Run it."""\n    try:\n        if one:\n            pass\n    except ValueError:\n        for piece in pieces:\n            if piece:\n                match piece:\n                    case 1:\n                        pass
+pass | deep-nesting | def run():\n    """Run it."""\n    if one:\n        for piece in pieces:\n            if piece == 1:\n                pass\n            elif piece == 2:\n                pass\n            elif piece == 3:\n                pass\n            elif piece == 4:\n                pass
+pass | deep-nesting | def run():\n    """Run it."""\n    if one:\n        for piece in pieces:\n            def inner():\n                """Check one piece."""\n                if piece:\n                    if piece:\n                        pass
+
+# data-clump
+flag | data-clump | def first(folder, state, day):\n    """Run one."""\n\ndef second(folder, state, day, extra):\n    """Run two."""\n\ndef third(day, state, folder):\n    """Run three."""
+pass | data-clump | def first(folder, state, day):\n    """Run one."""\n\ndef second(folder, state, day):\n    """Run two."""
+pass | data-clump | def first(self, folder, state):\n    """Run one."""\n\ndef second(self, folder, state):\n    """Run two."""\n\ndef third(self, folder, state):\n    """Run three."""
+
+# duplicate-code
+flag | duplicate-code | def first():\n    """Run one."""\n    total = compute()\n    total += 1\n    print(total)\n    save(total)\n    return total\n\ndef second():\n    """Run two."""\n    count = measure()\n    count += 2\n    show(count)\n    store(count)\n    return count
+pass | duplicate-code | def first():\n    """Run one."""\n    total = compute()\n    total += 1\n    print(total)\n    return total\n\ndef second():\n    """Run two."""\n    count = measure()\n    count += 2\n    show(count)\n    return count
+pass | duplicate-code | class First:\n    """Hold one."""\n\n    alpha: int\n    beta: int = 0\n    gamma: str = ""\n    delta: str = ""\n\nclass Second:\n    """Hold two."""\n\n    alpha: int\n    beta: int = 0\n    gamma: str = ""\n    delta: str = ""
+pass | duplicate-code | total = 0\ntotal += 1\ntotal += 1\ntotal += 1\ntotal += 1\ntotal += 1\ntotal += 1
+
+# frozen names: the fixture freezes `k` and `msg`, since something outside the code reads them
+pass | short-name | def search(query, k):\n    """Search for the query."""
+flag | short-name | def search(query, n):\n    """Search for the query."""
+pass | abbreviation | msg = read()

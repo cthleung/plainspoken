@@ -1,0 +1,28 @@
+# The dash characters are written as escapes, so this file passes the repo's own dash check.
+extends: existence
+message: "Use a plain hyphen for a range (5-20) and a spaced hyphen ' - ' for an aside, instead of an em or en dash."
+level: error
+nonword: true
+scope: ~heading & ~table.header & ~table.cell
+tokens:
+  - '[\u2013\u2014]'
+tests:
+  - name: fires on an em dash
+    input: "The layer \u2014 the one under the cache \u2014 is done."
+    contains: Plainspoken.Dashes
+  - name: fires on an en dash
+    input: "Pages 3\u20135 cover it."
+    contains: Plainspoken.Dashes
+  - name: names both fixes in the message
+    input: "Pages 3\u20135 cover it."
+    want: "1:8:Plainspoken.Dashes:Use a plain hyphen for a range (5-20) and a spaced hyphen ' - ' for an aside, instead of an em or en dash."
+  - name: fires in a python comment
+    format: py
+    input: "# Keep this \u2014 the parser needs it.\nvalue = 1\n"
+    contains: Plainspoken.Dashes
+  - name: stays quiet on a spaced hyphen
+    input: The layer - the one under the cache - is done.
+    want: ''
+  - name: stays quiet on a double hyphen flag
+    input: Run it with --strict to fail on warnings.
+    want: ''

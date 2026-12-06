@@ -1,0 +1,77 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "plainspoken"
+version = "0.1.0"
+description = "Readability checks for Python repos and the prose around them"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "cthleung" }]
+requires-python = ">=3.11"
+# The runtime only uses the standard library, so the plugin works on any Python 3.11 or newer
+# without an install step. ruff and Vale are optional tools that the scanners use when present.
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest", "pyyaml"]
+
+[project.urls]
+Repository = "https://github.com/cthleung/plainspoken"
+
+[project.scripts]
+plainspoken-scan = "plainspoken.codecheck.scan:main"
+plainspoken-gate = "plainspoken.codecheck.gate:main"
+plainspoken-prose = "plainspoken.prose.vale_runner:main"
+plainspoken-edit = "plainspoken.prose.plain_edit:main"
+plainspoken-gold-eval = "plainspoken.review.gold_eval:main"
+
+# The Vale rules, the edit method and the reviewer's files live at the top of the repo, where the
+# plugin, Vale and the rule tests read them. These lines pack the same files into the wheel under
+# plainspoken/shipped/, so a plain pip install (which pre-commit uses) has them too, and
+# plainspoken/resources.py finds whichever copy is there. The Python grammar that `vale sync`
+# downloads stays out, because it isn't part of the repo.
+[tool.setuptools]
+packages = [
+    "plainspoken",
+    "plainspoken.codecheck",
+    "plainspoken.prose",
+    "plainspoken.review",
+    "plainspoken.shipped.styles.Plainspoken",
+    "plainspoken.shipped.config",
+    "plainspoken.shipped.review",
+]
+
+[tool.setuptools.package-dir]
+"plainspoken.shipped.styles.Plainspoken" = "styles/Plainspoken"
+"plainspoken.shipped.config" = "config"
+"plainspoken.shipped.review" = "review"
+
+[tool.setuptools.package-data]
+"plainspoken.shipped.styles.Plainspoken" = ["*.yml"]
+"plainspoken.shipped.config" = ["plain-english-method.md"]
+"plainspoken.shipped.review" = ["gold-set.md", "reviewer-brief.md"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+# Each area keeps its tests in its own folder under tests/, and importlib mode lets two folders
+# use the same test file name without an __init__.py in every folder.
+addopts = "--import-mode=importlib"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+# The house docstring style picks one side of each opposing pydocstyle pair. D211 (no blank line
+# before a class docstring) is in and D203 (one blank line before it) is out, since ruff refuses to
+# run both. D212 (summary on the first line) is in and D213 (summary on the second line) is out.
+# D214 and D215 only check the indentation of section headers, and the custom docstring-sections
+# rule bans those sections outright, so they'd only count the same docstring twice.
+select = [
+    "E501", "A001", "A002", "F401", "F841", "B006", "E722", "BLE001", "S110",
+    "D401", "D415",
+    "D200", "D201", "D202", "D204", "D205", "D206", "D207", "D208", "D209", "D210", "D211", "D212",
+]
