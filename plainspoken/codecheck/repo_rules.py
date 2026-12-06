@@ -173,7 +173,7 @@ def add_file_blocks(parsed: ParsedFile, blocks: list[Block]) -> None:
 
 
 def list_statement_lists(node: ast.AST) -> list[list[ast.stmt]]:
-    """Return the statement lists directly inside a node, handler and case bodies included."""
+    """Return the statement lists directly inside a node, including handler and case bodies."""
     statement_lists = []
     for field_name in BLOCK_FIELDS:
         statements = getattr(node, field_name, None)

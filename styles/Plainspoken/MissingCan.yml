@@ -1,0 +1,37 @@
+# "so the tests fake it" drops the "can" that says tests are able to, and reads as if they always
+# do. The same clip shows up with mock, stub, patch and the other ways a caller swaps a part out.
+extends: existence
+message: "Keep the 'can' ('so the tests can fake it') instead of '%s'."
+level: warning
+nonword: true
+scope: ~heading & ~table.header & ~table.cell
+tokens:
+  - '\bso\s+(?:the\s+|a\s+)?(?:tests?|callers?|users?)\s+(?:fakes?|mocks?|stubs?|patch(?:es)?|swaps?|overrides?|replaces?|picks?|chooses?)\s+(?:it|them|this|that|the\s+\w+)\b'
+tests:
+  - name: fires on the clipped phrase
+    input: It reads the clock once, so the tests fake it.
+    contains: Plainspoken.MissingCan
+  - name: fires on mock
+    input: The client is passed in, so tests mock it.
+    contains: Plainspoken.MissingCan
+  - name: fires on stubs
+    input: The reader is an argument, so a test stubs the reader.
+    contains: Plainspoken.MissingCan
+  - name: fires when callers pick the value
+    input: The levels are passed in, so callers pick them.
+    contains: Plainspoken.MissingCan
+  - name: fires in a python comment
+    format: py
+    input: |
+      # It reads the clock once, so the tests fake it.
+      value = 1
+    contains: Plainspoken.MissingCan
+  - name: stays quiet on the spoken version
+    input: The clock is passed in, so the tests can fake it.
+    want: ''
+  - name: stays quiet when the tests really do it every time
+    input: |
+      The tests fake the clock in every case.
+      We mock it in the fixture, so the tests never touch the network.
+      It's slow, so the tests run it once per session.
+    want: ''

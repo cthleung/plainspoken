@@ -1,11 +1,18 @@
 """Run plainspoken's edit gate around each Claude Code edit, and stay silent in other repos.
 
 The plugin is installed for the whole account, so this script runs before and after every Edit,
-Write and MultiEdit in every repo. It looks for a `.readability.toml` above the edited file before
-it imports any checker, and a repo without one gets exit 0 with nothing on stdout or stderr. A
-payload it can't read gets the same silence, because it can't tell which repo the edit is in.
+Write and MultiEdit in every repo. The gate only checks Python, so an edit to any other kind of
+file gets exit 0 and no output before this script even looks for a config. For a Python file it
+looks for a `.readability.toml` above the edited file before it imports any checker, and a repo
+without one gets the same silence. So does a payload it can't read, because it can't tell which
+repo the edit is in.
 
-In a repo that has a config, it hands the hook's JSON to the code checker through one of two calls:
+When the config says `[gate] enabled = false`, the script stops there too, before the full config
+is read. That full read is the step that warns about a bad value or an unknown key, so a repo with
+the gate turned off only hears from it when the file won't parse as TOML at all.
+
+In a repo with the gate on, the script hands the hook's JSON to the code checker through one of
+two calls:
 
     plainspoken.codecheck.gate.check_hook(text: str, readability: ReadabilityConfig) -> int
     plainspoken.codecheck.gate.check_after_hook(text: str, readability: ReadabilityConfig) -> int
@@ -13,15 +20,17 @@ In a repo that has a config, it hands the hook's JSON to the code checker throug
 `text` is the hook's raw stdin, and `readability` is the repo's loaded config. Before an edit,
 `check_hook` returns 0 to let it through or 2 to block it, and writes its own block message to
 stderr. After an edit (`--when post` on the command line), `check_after_hook` prints any warnings
-as JSON on stdout for Claude to read, and the hook always exits 0, because the edit has already
-happened. Neither function calls `sys.exit`, and any return value other than 2 counts as 0. Every
-error lets the edit through, because a crashing hook would stop good edits in every repo on the
-account.
+as JSON on stdout for Claude to read. The hook then always exits 0, since the edit has already
+happened. Neither function calls `sys.exit`, and any return value other than 2 counts as 0.
+
+Every error lets the edit through, because a crashing hook would stop good edits in every repo on
+the account.
 """
 from __future__ import annotations
 
 import json
 import sys
+import tomllib
 from pathlib import Path
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
@@ -32,6 +41,8 @@ BLOCK = 2
 PRE = "pre"
 POST = "post"
 WHEN_FLAG = "--when"
+# The code checker only reads Python files, the same test `plainspoken.codecheck.edits` makes.
+PYTHON_SUFFIX = ".py"
 
 
 def read_when(arguments: list[str]) -> str:
@@ -71,17 +82,33 @@ def read_edited_path(text: str) -> Path | None:
     return base / path
 
 
-def find_repo_config(text: str) -> Path | None:
+def is_python_edit(edited: Path) -> bool:
+    """Say whether the edited file is Python, following links first as the code checker does."""
+    return edited.resolve().suffix == PYTHON_SUFFIX
+
+
+def find_repo_config(edited: Path) -> Path | None:
     """Return the `.readability.toml` that covers the edited file, or None for an inert repo."""
-    edited = read_edited_path(text)
-    if edited is None:
-        return None
     # Python runs this script with -I, which leaves the plugin's own folder off the import path.
     if str(PLUGIN_ROOT) not in sys.path:
         sys.path.insert(0, str(PLUGIN_ROOT))
     from plainspoken.config import find_config
 
     return find_config(edited)
+
+
+def is_gate_turned_off(config_path: Path) -> bool:
+    """Say whether the config sets `[gate] enabled = false`, reading only that one key.
+
+    This runs before the full read, which checks every table and prints a line for each unknown
+    key. A file that won't read or parse gives False, so the full read can name the problem.
+    """
+    try:
+        tables = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return False
+    gate_table = tables.get("gate")
+    return isinstance(gate_table, dict) and gate_table.get("enabled") is False
 
 
 def check_with_config(text: str, config_path: Path, when: str = PRE) -> int:
@@ -116,10 +143,14 @@ def main(arguments: list[str] | None = None) -> int:
         when = read_when(sys.argv[1:] if arguments is None else arguments)
         # Windows reads stdin in its local code page, and the hook's JSON is always UTF-8.
         text = sys.stdin.buffer.read().decode("utf-8", errors="replace")
-        config_path = find_repo_config(text)
+        edited = read_edited_path(text)
+        # The cheap checks come first, so a Markdown edit never even reads a config.
+        if edited is None or not is_python_edit(edited):
+            return ALLOW
+        config_path = find_repo_config(edited)
+        if config_path is None or is_gate_turned_off(config_path):
+            return ALLOW
     except Exception:
-        return ALLOW
-    if config_path is None:
         return ALLOW
     # This repo asked for the gate, so an error here gets one line, and the edit still goes through.
     try:

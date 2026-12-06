@@ -26,6 +26,7 @@ The file has five tables, and every key is optional:
     vale = true  # false turns the Vale pass off
     keep_patterns = ["^Signed-off-by:"]  # regexes for lines the edit pass leaves exact
     banned_words = ["synergy"]  # words or phrases this repo's prose must never use
+    long_sentence_words = 40  # the most words in one sentence, and 0 turns that rule off
 
     [review]
     gold_set = "docs/style gold set.md"  # the reviewer's gold set, instead of the plugin's
@@ -35,7 +36,7 @@ The file has five tables, and every key is optional:
 
 Paths and globs are relative to the folder that holds the config, always use forward slashes, and
 may contain spaces. In a glob, `*` matches inside one folder or file name, `?` matches one
-character, and `**` matches any number of folders, none included, so `docs/**/*.md` matches
+character, and `**` matches zero or more folders, so `docs/**/*.md` matches
 `docs/a.md` as well as `docs/guides/b.md`. A glob that matches a folder also matches everything
 inside it, so `stories` and `stories/**` exclude the same files.
 
@@ -56,6 +57,8 @@ from typing import TextIO
 CONFIG_NAME = ".readability.toml"
 DEFAULT_GLOSSARY_HEADING = "### Rename glossary"
 DEFAULT_BASELINE = ".readability/baseline"
+# The most words LongSentence allows in one sentence, which suits technical prose.
+DEFAULT_LONG_SENTENCE_WORDS = 40
 # Folders no scan or lint should walk into, even when a config lists the whole repo as `.`.
 SKIPPED_FOLDERS = frozenset({
     "__pycache__", ".git", ".venv", "venv", "node_modules", ".tox", ".mypy_cache", ".ruff_cache",
@@ -67,7 +70,9 @@ LINTED_SUFFIXES = (".md", ".py")
 KNOWN_KEYS = {
     "code": {"folders", "done_folders", "exclude", "baseline"},
     "names": {"glossary", "glossary_file", "glossary_heading", "frozen"},
-    "prose": {"paths", "exclude", "vale", "keep_patterns", "banned_words"},
+    "prose": {
+        "paths", "exclude", "vale", "keep_patterns", "banned_words", "long_sentence_words",
+    },
     "review": {"gold_set"},
     "gate": {"enabled"},
 }
@@ -120,6 +125,8 @@ class ProseConfig:
 
     `keep_patterns` are regular expressions for lines the edit pass must leave exactly as they
     are, and `banned_words` are words or phrases this repo bans on top of the shipped rules.
+    `long_sentence_words` is the most words LongSentence allows in a sentence, and 0 turns that
+    rule off.
     """
 
     paths: tuple[str, ...] = ()
@@ -127,6 +134,7 @@ class ProseConfig:
     vale: bool = True
     keep_patterns: tuple[str, ...] = ()
     banned_words: tuple[str, ...] = ()
+    long_sentence_words: int = DEFAULT_LONG_SENTENCE_WORDS
 
 
 @dataclass(frozen=True)
@@ -248,9 +256,9 @@ def matches_any(relative_path: str, patterns: tuple[str, ...] | list[str]) -> bo
 def find_config(start_path: str | Path) -> Path | None:
     """Return the nearest `.readability.toml` at or above a file or folder, or None.
 
-    The search stops at the first folder with a `.git` in it, which is a folder in a normal
-    checkout and a file in a worktree, so a config in a parent folder never reaches a separate
-    repo nested inside it. A file that doesn't exist yet (a new file being written) is looked up
+    The search stops at the first folder that has a `.git` in it, so a config in a parent folder
+    never reaches a separate repo nested inside it. That `.git` is a folder in a normal checkout
+    and a file in a worktree. A file that doesn't exist yet (a new file being written) is looked up
     from the nearest folder above it that does exist.
     """
     start = Path(start_path).resolve()
@@ -366,7 +374,8 @@ def read_names_table(reader: TableReader) -> NamesConfig:
 def read_prose_table(reader: TableReader) -> ProseConfig:
     """Build the `[prose]` settings, refusing a keep pattern that won't compile.
 
-    A banned word that is empty or only spaces is refused too, because it would match everywhere.
+    A banned word that is empty or only spaces is refused too, because it would match everywhere,
+    and so is a negative word cap for long sentences.
     """
     keep_patterns = reader.read_strings("prose", "keep_patterns")
     for pattern in keep_patterns:
@@ -385,6 +394,9 @@ def read_prose_table(reader: TableReader) -> ProseConfig:
         vale=reader.read_bool("prose", "vale", default=True),
         keep_patterns=keep_patterns,
         banned_words=tuple(word.strip() for word in banned_words),
+        long_sentence_words=reader.read_count(
+            "prose", "long_sentence_words", default=DEFAULT_LONG_SENTENCE_WORDS
+        ),
     )
 
 
@@ -464,6 +476,16 @@ class TableReader:
         value = self.read_table(table_name).get(key, default)
         if not isinstance(value, bool):
             raise self.fail(f"[{table_name}] {key} has to be true or false")
+        return value
+
+    def read_count(self, table_name: str, key: str, default: int) -> int:
+        """Return a whole number of 0 or more, or the default when the key isn't there.
+
+        TOML's true and false are refused, because Python counts them as the numbers 1 and 0.
+        """
+        value = self.read_table(table_name).get(key, default)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise self.fail(f"[{table_name}] {key} has to be a whole number of 0 or more")
         return value
 
     def read_glossary(self) -> Mapping[str, str]:

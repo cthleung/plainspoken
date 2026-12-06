@@ -1,0 +1,48 @@
+# A participle tacked on after a comma to sell the sentence: ", ensuring ...", ", allowing callers
+# to ...", ", making it easy to ...", ", enabling ...". Ordinary result clauses (", keeping the
+# editor fast", ", which means ...") stay quiet, because a person says those, and so does a
+# gerund that opens a sentence after "However," ("However, enabling it breaks old configs").
+extends: existence
+message: "Say what '%s' adds as its own fact ('so callers can ...'), or drop it."
+level: warning
+nonword: true
+scope: ~heading & ~table.header & ~table.cell
+tokens:
+  - '(?<!\b(?:However|Also|But|Still|Instead|Otherwise|Alternatively|Finally|Then)),\s+(?:thereby\s+|thus\s+)?(?:ensuring|enabling|empowering|facilitating|streamlining|fostering|unlocking|guaranteeing)\b'
+  - ',\s+(?:thereby\s+|thus\s+)?allowing\s+[^.;:!?\n]{1,40}?\bto\b'
+  - ',\s+(?:thereby\s+|thus\s+)?making\s+it\s+(?:easy|easier|simple|simpler|trivial|possible|straightforward|effortless|seamless)\b'
+  - ',\s+(?:thereby|thus)\s+\w+ing\b'
+tests:
+  - name: fires on ensuring
+    input: The parser caches the token stream in memory, ensuring consistent performance.
+    contains: Plainspoken.TrailingBooster
+  - name: fires on allowing to
+    input: The rules ship in the wheel, allowing pre-commit to run them without a clone.
+    contains: Plainspoken.TrailingBooster
+  - name: fires on making it easy to
+    input: Each finding names its rule, making it easy to turn one off.
+    contains: Plainspoken.TrailingBooster
+  - name: fires on enabling
+    input: The runner writes its own settings, enabling consistent results in every repo.
+    contains: Plainspoken.TrailingBooster
+  - name: fires on thereby
+    input: The gate runs before every edit, thereby catching problems early.
+    contains: Plainspoken.TrailingBooster
+  - name: fires in a python comment
+    format: py
+    input: |
+      # Cache the result, ensuring the second call is free.
+      value = 1
+    contains: Plainspoken.TrailingBooster
+  - name: stays quiet on plain result clauses
+    input: |
+      It runs in its own process, keeping the editor responsive.
+      The scan reads only staged files, so a commit stays fast.
+      The flag allows callers to pass a path.
+      Ensuring the lock is held is the caller's job.
+      It checks the file, then exits with 1 when a finding is an error.
+      However, enabling the flag by default breaks old configs.
+    want: ''
+  - name: stays quiet on allowing with no to
+    input: The rule skips tables, allowing for the odd cell that quotes a bad sentence.
+    want: ''

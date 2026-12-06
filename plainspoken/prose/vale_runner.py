@@ -6,7 +6,7 @@ piped in (a PR body, say), or `plainspoken-prose` with no arguments to lint ever
 files inside a repo with a config go through the same filter, so excluded folders stay out.
 It prints one line per finding and a tally, and exits 1 when a finding is an error, so CI can
 fail on it. A named file the config leaves out is skipped with a count on stderr, so a check that
-never ran doesn't look clean, and with `--configured-only` a file no config covers is skipped
+never ran doesn't look clean. With `--configured-only`, a file no config covers is skipped
 without a word, which keeps a pre-commit hook silent in a repo that never opted in.
 
 The runner writes its own Vale settings into a temporary folder for each run, pointing Vale at
@@ -122,7 +122,7 @@ def find_vale() -> str | None:
 
 def build_vale_settings(styles_dir: Path = STYLES_DIR, extra_styles: tuple[str, ...] = ()) -> str:
     """Return the text of a `.vale.ini` that turns on the Plainspoken rules for `.md` and `.py`."""
-    # Vale reads the ini format with forward slashes on every system, Windows included.
+    # Vale reads the ini format with forward slashes on every system, including Windows.
     styles_path = styles_dir.resolve().as_posix()
     styles = ", ".join((STYLE_NAME, *extra_styles))
     return (
@@ -463,17 +463,25 @@ def format_finding(finding: ValeFinding) -> str:
 
 
 def summarize_findings(findings: tuple[ValeFinding, ...]) -> str:
-    """Return a one-line tally of the findings by level and by rule."""
+    """Return a one-line tally of the findings by level and by rule.
+
+    Suggestions get their own count only when there are some, so a run with none prints the same
+    line it always did.
+    """
     if not findings:
         return "plainspoken-prose: 0 findings."
     error_count = sum(finding.level == "error" for finding in findings)
-    other_count = len(findings) - error_count
+    suggestion_count = sum(finding.level == "suggestion" for finding in findings)
+    warning_count = len(findings) - error_count - suggestion_count
     rule_counts: dict[str, int] = {}
     for finding in findings:
         short_rule = finding.rule.removeprefix(f"{STYLE_NAME}.")
         rule_counts[short_rule] = rule_counts.get(short_rule, 0) + 1
     breakdown = ", ".join(f"{rule} {count}" for rule, count in sorted(rule_counts.items()))
-    return f"plainspoken-prose: {error_count} error, {other_count} warning ({breakdown})."
+    tally = f"{error_count} error, {warning_count} warning"
+    if suggestion_count:
+        tally += f", {suggestion_count} suggestion"
+    return f"plainspoken-prose: {tally} ({breakdown})."
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -483,7 +491,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--stdin", action="store_true", help="lint text piped in, like a PR body")
     parser.add_argument("--ext", default=".md", help="how to read --stdin text (default: .md)")
     parser.add_argument("--json", action="store_true", help="print the findings as JSON")
-    parser.add_argument("--strict", action="store_true", help="exit 1 on warnings as well")
+    parser.add_argument(
+        "--strict", action="store_true", help="exit 1 on warnings too, but never on suggestions"
+    )
     parser.add_argument("--sync", action="store_true", help="download Vale's Python grammar")
     parser.add_argument(
         "--configured-only",
@@ -596,7 +606,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     print_run(vale_run, options.json)
     has_error = any(finding.level == "error" for finding in vale_run.findings)
-    if has_error or (options.strict and vale_run.findings):
+    # A suggestion never fails a run, even with --strict, because it marks wording that is
+    # sometimes fine.
+    has_warning = any(finding.level == "warning" for finding in vale_run.findings)
+    if has_error or (options.strict and has_warning):
         return 1
     return 0
 

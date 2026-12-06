@@ -1,8 +1,8 @@
 """Compare a file before and after a change, and decide which new code problems stop the change.
 
 The edit hook and the pre-commit hook both end up here. A finding is only new when the old version
-didn't already have it, and findings are matched by rule, scope and detail, never by line number,
-so moving code around doesn't make its old problems look new. A keep comment the old version had
+didn't already have it. Findings are matched by rule, scope and detail, never by line number, so
+moving code around doesn't make its old problems look new. A keep comment the old version had
 no finding for is new too, since only a person adds those.
 """
 from __future__ import annotations
@@ -33,7 +33,7 @@ FIX_LINE = (
 # turn an old problem into a keep but can't keep a new one.
 NEW_KEEP = "new-keep"
 NEW_KEEP_NOTE = "only a person adds new keeps: ask whoever owns the repo to type it in themselves"
-# What judge_file does with a new keep: the edit hook blocks it, the look after an edit warns about
+# What judge_file does with a new keep: the edit hook blocks it, the check after an edit warns about
 # it, and the pre-commit hook skips it, because a person commits their own keeps by hand.
 SKIP = "skip"
 
@@ -146,8 +146,8 @@ class NewFindings:
 def find_new_findings(old: list[Finding], new: list[Finding]) -> NewFindings:
     """Return the findings and keeps in new that old doesn't account for, copies one by one.
 
-    New problems match only old problems. New keeps match old keeps and whatever old problems the
-    new problems left unused, from one shared pool, so turning an old problem into a keep is fine
+    New problems match only old problems. New keeps match one shared pool of old keeps and the old
+    problems the new problems left unused. That way turning an old problem into a keep is fine,
     while a new copy with a keep on it is not.
     """
     counts = Counter(make_match_key(finding) for finding in old if is_open(finding))

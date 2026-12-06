@@ -1,0 +1,44 @@
+# A short standalone sentence that sums up the one before it instead of adding a fact: "That
+# distinction matters.", "That's the whole point.", "This keeps the happy path fast." It has to be
+# its own sentence, so "This keeps the cache small because ..." in the middle of a line, which
+# goes on to give a reason, stays quiet.
+extends: existence
+message: "Drop the closer '%s', or say the concrete result it stands for."
+level: warning
+nonword: true
+scope: ~heading & ~table.header & ~table.cell
+tokens:
+  - '(?m)(?<=^|[.!?]\s+|^[ \t]*(?:[-*]|#+|""")[ \t]*)(?:And\s+)?(?:That|This|Which)(?:\s+(?:distinction|difference|detail|part|choice|split|trade-?off|order|step|rule|one|line|bit))?\s+(?:really\s+|still\s+|actually\s+)?matters\.'
+  - '(?m)(?<=^|[.!?]\s+|^[ \t]*(?:[-*]|#+|""")[ \t]*)(?:And\s+)?(?:That|This)(?:[''’]s|\s+is)\s+(?:the\s+(?:whole\s+)?(?:point|key|trick|catch|boundary|difference|constraint|idea|win|deal)|the\s+(?:real|actual)\s+(?:constraint|point|boundary|win)|what\s+matters|why\s+it\s+matters)\.'
+  - '(?m)(?<=^|[.!?]\s+|^[ \t]*(?:[-*]|#+|""")[ \t]*)(?:That|This|Which)\s+keeps\s+(?:[\w*`-]+\s+){1,4}(?:fast|simple|small|cheap|honest|clean|tidy|predictable|safe|readable|boring|quick|light|lean|sane|focused|calm|quiet)\.'
+tests:
+  - name: fires on That distinction matters
+    input: The gate counts per file, and the ratchet counts per rule. That distinction matters.
+    contains: Plainspoken.ClosingAphorism
+  - name: fires on That's the whole point
+    input: The baseline can only go down. That's the whole point.
+    contains: Plainspoken.ClosingAphorism
+  - name: fires on This keeps X fast
+    input: The hook checks the config before importing anything else. This keeps every edit fast.
+    contains: Plainspoken.ClosingAphorism
+  - name: fires on This keeps the happy path fast
+    input: |
+      - The cache is read once. This keeps the happy path fast.
+    contains: Plainspoken.ClosingAphorism
+  - name: fires in a python comment
+    format: py
+    input: |
+      # Read the config once and pass it down. This keeps the gate fast.
+      value = 1
+    contains: Plainspoken.ClosingAphorism
+  - name: stays quiet when the sentence goes on to a fact
+    input: |
+      This keeps the cache small because old entries are dropped after a day.
+      That matters for Windows, where the path limit is 260 characters.
+      This is the key in the `[prose]` table that turns Vale off.
+    want: ''
+  - name: stays quiet on a question and inside a sentence
+    input: |
+      Does that matter?
+      Ask whether this keeps the editor fast.
+    want: ''

@@ -5,6 +5,7 @@ config key, the command the editor runs, and the exit codes.
 """
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -20,6 +21,16 @@ DRAFT = (
 REPO_PATTERNS = ["^Signed-off-by:", "^Tested-by:"]
 KEEP_ALL = plain_edit.KEEP_PATTERNS + REPO_PATTERNS
 REPO_CONFIG = '[prose]\nkeep_patterns = ["^Signed-off-by:", "^Tested-by:"]\n'
+VALE = shutil.which("vale")
+
+
+@pytest.fixture(autouse=True)
+def vale_missing(monkeypatch):
+    """Run every test as if Vale weren't installed, so the fallback patterns do the check.
+
+    The one test that wants the real Vale undoes this itself.
+    """
+    monkeypatch.setattr(plain_edit.vale_runner, "find_vale", lambda: None)
 
 
 class TestKeptLines:
@@ -100,6 +111,41 @@ class TestReplyText:
 
     def test_shorthand_warnings_skip_code_blocks(self):
         assert plain_edit.shorthand_warnings("```\n`A` gains `b`.\n```\n") == []
+
+    def test_a_failed_vale_run_falls_back_to_the_patterns(self, monkeypatch):
+        def refuse(*arguments, **keywords):
+            raise plain_edit.vale_runner.ValeError("a rule won't load")
+
+        monkeypatch.setattr(plain_edit.vale_runner, "find_vale", lambda: "/no/such/vale")
+        monkeypatch.setattr(plain_edit.vale_runner, "lint_text", refuse)
+        assert plain_edit.shorthand_warnings("`DISPLAY_NAMES` gains `acme`.\n") == [
+            "changelog verb: '`DISPLAY_NAMES` gains'"]
+
+    @pytest.mark.skipif(VALE is None, reason="Vale isn't installed")
+    def test_with_vale_installed_the_shipped_rules_do_the_check(self, monkeypatch):
+        monkeypatch.setattr(plain_edit.vale_runner, "find_vale", lambda: VALE)
+        sample = (
+            "`DISPLAY_NAMES` gains `acme`.\n\n"
+            "Signed-off-by: `RETRY_LIMIT = 5` is new.\n\n"
+            "```\n`A` gains `b`.\n```\n\n"
+            "The cache is small. Its header says so.\n"
+        )
+        warnings = plain_edit.shorthand_warnings(sample, ["^Signed-off-by:"])
+        # Only the first line counts: the kept line and the code block are skipped, and the
+        # restart on "Its" is only a suggestion.
+        assert warnings == ["Plainspoken.ChangelogVerb on line 1: 'gains'"]
+
+    @pytest.mark.skipif(VALE is None, reason="Vale isn't installed")
+    def test_a_long_sentence_is_named_by_its_opening_words(self, monkeypatch):
+        monkeypatch.setattr(plain_edit.vale_runner, "find_vale", lambda: VALE)
+        sentence = ("The runner writes its own settings into a temporary folder for each run "
+                    "and points Vale at the rules that ship with the plugin so the results are "
+                    "the same in every repo whatever settings file it has and whatever the "
+                    "person has set in their own home folder today.\n")
+        [warning] = plain_edit.shorthand_warnings(sentence)
+        assert warning.startswith("Plainspoken.LongSentence on line 1: 'The runner writes")
+        assert warning.endswith("...'")
+        assert len(warning) < 120
 
     def test_reads_the_plain_result_object(self):
         assert plain_edit.reply_text(json.dumps({"type": "result", "result": "edited"})) == "edited"

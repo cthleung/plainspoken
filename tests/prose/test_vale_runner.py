@@ -191,8 +191,35 @@ def test_warning_exits_zero_and_strict_exits_one(tmp_path, capsys):
 @needs_vale
 def test_error_level_finding_exits_one(tmp_path):
     draft = tmp_path / "draft.md"
-    draft.write_text("The scaffolding goes next.\n", encoding="utf-8")
+    draft.write_text("This check is load-bearing.\n", encoding="utf-8")
     assert vale_runner.main([str(draft)]) == 1
+
+
+@needs_vale
+def test_suggestion_never_fails_a_run_even_with_strict(tmp_path, capsys):
+    draft = tmp_path / "draft.md"
+    draft.write_text("Run it in staging first. It takes about ten minutes.\n", encoding="utf-8")
+    assert vale_runner.main([str(draft)]) == 0
+    output = capsys.readouterr().out
+    assert "| suggestion | Plainspoken.ChoppyRestart |" in output
+    assert "0 error, 0 warning, 1 suggestion" in output
+    assert vale_runner.main(["--strict", str(draft)]) == 0
+
+
+def make_finding(level: str, rule: str) -> vale_runner.ValeFinding:
+    """Return a finding at the top of a file with the given level and rule."""
+    return vale_runner.ValeFinding("a.md", 1, 1, level, f"Plainspoken.{rule}", "message", "text")
+
+
+def test_tally_counts_suggestions_only_when_there_are_some():
+    findings = (make_finding("error", "Dashes"), make_finding("warning", "ChangelogVerb"))
+    assert vale_runner.summarize_findings(findings) == (
+        "plainspoken-prose: 1 error, 1 warning (ChangelogVerb 1, Dashes 1)."
+    )
+    findings += (make_finding("suggestion", "ChoppyRestart"),)
+    tally = vale_runner.summarize_findings(findings)
+    assert tally.startswith("plainspoken-prose: 1 error, 1 warning, 1 suggestion (")
+    assert tally.endswith("(ChangelogVerb 1, ChoppyRestart 1, Dashes 1).")
 
 
 @needs_vale

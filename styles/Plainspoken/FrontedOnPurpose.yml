@@ -1,10 +1,13 @@
+# A sentence that opens with how intentional it is ("On purpose,", "Deliberately,") instead of
+# putting the adverb next to the verb it describes. "By design," is left alone, because it's a
+# common idiom that reads fine at the front.
 extends: existence
-message: "Move 'on purpose' into the sentence ('deliberately ignores ...') instead of opening with it."
+message: "Move '%s' into the sentence ('deliberately ignores ...') instead of opening with it."
 level: warning
 nonword: true
 scope: ~heading & ~table.header & ~table.cell
 tokens:
-  - '(?m)(?<=^|[.!?]\s+|^[ \t]*(?:[-*]|#+|""")[ \t]*)On purpose,'
+  - '(?m)(?<=^|[.!?]\s+|^[ \t]*(?:[-*]|#+|""")[ \t]*)(?:On purpose|Deliberately|Intentionally|Purposely|Purposefully|Knowingly),'
 tests:
   - name: fires at the start of a list item
     input: |
@@ -12,6 +15,11 @@ tests:
     contains: Plainspoken.FrontedOnPurpose
   - name: fires after another sentence
     input: It runs every hour. On purpose, it skips a single empty folder.
+    contains: Plainspoken.FrontedOnPurpose
+  - name: fires on Deliberately and Intentionally
+    input: |
+      Deliberately, the scan leaves vendored code alone.
+      Intentionally, the hook never prints on success.
     contains: Plainspoken.FrontedOnPurpose
   - name: fires in a python comment
     format: py
@@ -33,4 +41,9 @@ tests:
     want: ''
   - name: stays quiet in the middle of a sentence
     input: The job skips it on purpose, since a folder can be empty for a while.
+    want: ''
+  - name: stays quiet on By design and on a fronted adverb with no comma
+    input: |
+      By design, the cache never expires.
+      Deliberately slow tests go in their own folder.
     want: ''

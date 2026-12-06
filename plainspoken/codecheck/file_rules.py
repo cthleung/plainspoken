@@ -97,7 +97,7 @@ def check_assigned_lambdas(parsed: ParsedFile) -> list[Finding]:
 
 
 def check_missing_docstrings(parsed: ParsedFile) -> list[Finding]:
-    """Flag a module or a function with no docstring, private and nested functions included.
+    """Flag a module or a function with no docstring, including private and nested functions.
 
     A file with no statements at all is left alone, since an empty `__init__.py` has nothing to
     describe.
@@ -152,7 +152,7 @@ def count_body_lines(parsed: ParsedFile, node: ast.AST) -> int:
 
 
 def count_params(node: ast.AST) -> int:
-    """Count a function's parameters, `*args` and `**kwargs` included and `self` or `cls` not."""
+    """Count a function's parameters, including `*args` and `**kwargs` but not `self` or `cls`."""
     arguments = node.args
     positional = [*arguments.posonlyargs, *arguments.args]
     count = len(positional) + len(arguments.kwonlyargs)

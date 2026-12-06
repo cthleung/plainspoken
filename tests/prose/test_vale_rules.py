@@ -18,23 +18,37 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 RULES_DIR = REPO_ROOT / "styles" / "Plainspoken"
 RULE_FILES = sorted(RULES_DIR.glob("*.yml"))
 
-# Each rule of the original line scanner and the Vale rule it became. The banned-word rule kept
-# only the words any repo would ban, so it was renamed along with the others.
+# Each rule of the original line scanner and the Vale rule it became. Three rules were renamed
+# when they were widened from one past sentence to the general pattern behind it, so the old name
+# no longer described them.
 PORTED_RULES = {
     "em-or-en-dash": "Dashes",
     "banned-word": "BannedWords",
     "changelog-verb": "ChangelogVerb",
     "telegraphic-is-new": "TelegraphicIsNew",
     "telegraphic-rename": "TelegraphicRename",
-    "telegraphic-try": "TelegraphicTry",
-    "telegraphic-fake": "TelegraphicFake",
+    "telegraphic-try": "TelegraphicKeyword",
+    "telegraphic-fake": "MissingCan",
     "telegraphic-scan": "TelegraphicScan",
-    "issue-ask-noun": "IssueAskNoun",
+    "issue-ask-noun": "AskNoun",
     "post-posed-included": "PostPosedIncluded",
     "inverted-so-is": "InvertedSoIs",
     "fronted-on-purpose": "FrontedOnPurpose",
     "choppy-restart": "ChoppyRestart",
 }
+
+# Rules with no ancestor in the line scanner, added for tics the scanner never covered.
+NEW_RULES = {
+    "ContrastiveFraming",
+    "StagedEmphasis",
+    "TrailingBooster",
+    "StockWords",
+    "ClosingAphorism",
+    "LongSentence",
+}
+
+ERROR_RULES = {"Dashes", "BannedWords"}
+SUGGESTION_RULES = {"ChoppyRestart"}
 
 # A sample line for each pattern of an older "Claudish shorthand" check, and the Vale rule that
 # catches it now.
@@ -43,9 +57,50 @@ SHORTHAND_PARTS = {
     "`--json` joins the other options.": "ChangelogVerb",
     "`--json` is new and prints data.": "TelegraphicIsNew",
     "Every check, the ones added after the review included, passes.": "PostPosedIncluded",
-    "It has its own `try`, so a failure never stops the run.": "TelegraphicTry",
-    "That matches #12's ask.": "IssueAskNoun",
+    "It has its own `try`, so a failure never stops the run.": "TelegraphicKeyword",
+    "That matches #12's ask.": "AskNoun",
     "The new test file scans at 0.": "TelegraphicScan",
+}
+
+# Sentences the narrow rules used to miss, each with the widened rule that catches it now. Most
+# come from the repo's own files.
+WIDENED_PARTS = {
+    "Read each changed file whole, every test file under tests included, so you see the context.": (
+        "PostPosedIncluded"
+    ),
+    "Every function gets one, the private helper functions included, and every module gets one.": (
+        "PostPosedIncluded"
+    ),
+    "The scan reads every folder, the hidden ones included.": "PostPosedIncluded",
+    "Every existing config file carries `version:` at the top.": "ChangelogVerb",
+    "A test holds `NAMES` and `LABELS` equal across releases.": "ChangelogVerb",
+    "This branch builds option B from the review.": "ChangelogVerb",
+    "Every doc in the repo lints clean.": "TelegraphicScan",
+    "The client is passed in, so tests mock it.": "MissingCan",
+    "The file is opened inside a `with` before the loop.": "TelegraphicKeyword",
+    "The reviewer's ask was a shorter docstring.": "AskNoun",
+    "The parser skips empty files. So does `scan_tree`.": "InvertedSoIs",
+    "Deliberately, the scan leaves vendored code alone.": "FrontedOnPurpose",
+    "You get a blind gold-set file. Its header says so.": "ChoppyRestart",
+    "The hook checks the config first. This saves an import on every edit.": "ChoppyRestart",
+}
+
+# One line for each new family, and the rule that catches it.
+NEW_FAMILY_PARTS = {
+    "This module isn't a general-purpose linter, but a focused gate.": "ContrastiveFraming",
+    "The runner doesn't just invoke Vale; it writes its own settings folder.": (
+        "ContrastiveFraming"
+    ),
+    "It's worth noting that the hook exits quietly with no config.": "StagedEmphasis",
+    "At its core, the scanner is a list of AST visitors.": "StagedEmphasis",
+    "The parser caches the tokens, ensuring consistent performance.": "TrailingBooster",
+    "Each finding names its rule, making it easy to turn one off.": "TrailingBooster",
+    "This change surfaces the error, and the workflow landed last week.": "StockWords",
+    "We leverage the AST for a robust and seamless scan.": "StockWords",
+    "The gate counts per file. That distinction matters.": "ClosingAphorism",
+    "The hook checks the config before importing anything else. This keeps every edit fast.": (
+        "ClosingAphorism"
+    ),
 }
 
 CLAUDISH_SAMPLE = """Closes #12.
@@ -60,6 +115,9 @@ CLAUDISH_SAMPLE = """Closes #12.
 - So is `--help` for `python -m client`.
 - On purpose, the weekly build doesn't flag a single empty folder.
 - It only reads files. It never opens or moves a ticket.
+- The runner isn't a linter, but a gate, and it's worth noting that it never writes.
+- The cache is read once, ensuring the second call is free. This keeps the happy path fast.
+- The fix landed, and the new check surfaces the error in the first line.
 """
 
 SPOKEN_SAMPLE = """Closes #12.
@@ -74,6 +132,9 @@ SPOKEN_SAMPLE = """Closes #12.
 - `--help` for `python -m client` is also byte-identical.
 - The weekly build deliberately ignores one empty folder, since a folder can be empty for a while.
 - It only reads files and never opens or moves a ticket.
+- The runner only checks the lines a change adds, and it never writes a file.
+- The cache is read once, so the second call costs nothing.
+- The fix was merged, and the new check shows the error in the first line.
 """
 
 # The line each rule fires on in the Claudish sample, counting from 1.
@@ -82,14 +143,19 @@ CLAUDISH_HITS = {
     (4, "TelegraphicIsNew"),
     (5, "TelegraphicRename"),
     (6, "ChangelogVerb"),
-    (7, "TelegraphicTry"),
-    (7, "TelegraphicFake"),
-    (8, "IssueAskNoun"),
+    (7, "TelegraphicKeyword"),
+    (7, "MissingCan"),
+    (8, "AskNoun"),
     (8, "TelegraphicScan"),
     (9, "PostPosedIncluded"),
     (10, "InvertedSoIs"),
     (11, "FrontedOnPurpose"),
     (12, "ChoppyRestart"),
+    (13, "ContrastiveFraming"),
+    (13, "StagedEmphasis"),
+    (14, "TrailingBooster"),
+    (14, "ClosingAphorism"),
+    (15, "StockWords"),
 }
 
 needs_vale = pytest.mark.skipif(shutil.which("vale") is None, reason="Vale isn't installed")
@@ -106,9 +172,10 @@ def list_hits(text: str) -> set[tuple[int, str]]:
     return {(finding.line, finding.rule.removeprefix("Plainspoken.")) for finding in findings}
 
 
-def test_every_original_rule_has_a_vale_rule():
+def test_every_rule_file_is_a_ported_rule_or_a_new_one():
     rule_names = {path.stem for path in RULE_FILES}
-    assert set(PORTED_RULES.values()) == rule_names
+    assert set(PORTED_RULES.values()) | NEW_RULES == rule_names
+    assert not set(PORTED_RULES.values()) & NEW_RULES
 
 
 @pytest.mark.parametrize("path", RULE_FILES, ids=lambda path: path.stem)
@@ -127,9 +194,12 @@ def test_every_rule_fires_on_python_as_well(path):
 
 
 @pytest.mark.parametrize("path", RULE_FILES, ids=lambda path: path.stem)
-def test_hard_rules_are_errors_and_check_rules_are_warnings(path):
-    hard_rules = {"Dashes", "BannedWords"}
-    expected = "error" if path.stem in hard_rules else "warning"
+def test_hard_rules_are_errors_and_check_rules_are_warnings_or_suggestions(path):
+    expected = "warning"
+    if path.stem in ERROR_RULES:
+        expected = "error"
+    elif path.stem in SUGGESTION_RULES:
+        expected = "suggestion"
     assert read_rule(path)["level"] == expected
 
 
@@ -166,6 +236,26 @@ def test_spoken_sample_has_no_findings():
 def test_every_shorthand_part_is_caught(line):
     rules = {rule for _, rule in list_hits(f"- {line}\n")}
     assert SHORTHAND_PARTS[line] in rules
+
+
+@needs_vale
+@pytest.mark.parametrize("line", sorted(WIDENED_PARTS))
+def test_every_widened_part_is_caught(line):
+    rules = {rule for _, rule in list_hits(f"{line}\n")}
+    assert WIDENED_PARTS[line] in rules
+
+
+@needs_vale
+@pytest.mark.parametrize("line", sorted(NEW_FAMILY_PARTS))
+def test_every_new_family_part_is_caught(line):
+    rules = {rule for _, rule in list_hits(f"{line}\n")}
+    assert NEW_FAMILY_PARTS[line] in rules
+
+
+@needs_vale
+def test_a_closing_aphorism_gets_one_alert_and_not_two():
+    hits = list_hits("The hook checks the config first. This keeps every edit fast.\n")
+    assert hits == {(1, "ClosingAphorism")}
 
 
 @needs_vale

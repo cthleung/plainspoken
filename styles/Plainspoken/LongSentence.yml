@@ -1,0 +1,191 @@
+# The counterweight to ChoppyRestart: a sentence too long to say in one breath. It fires on a
+# sentence of more than 40 words, or on one that joins four or more clauses onto the first with
+# "and", "but", "so", "which", "while" or "because". A name in backticks counts as one word, and Vale hands
+# Markdown code spans to the script as runs of asterisks, so a run of asterisks counts as one too.
+#
+# Only joins a speaker would hear as a new clause count: "and", "but", "so" and "which" after a
+# comma, "so that", "because" anywhere, and "while" unless it follows "a" ("for a while"). A
+# sentence stops at a blank line, after a line that ends in a colon and before a line that opens a
+# list item ("- ", "1. ", "name -- ", "name: "), since Vale can run a docstring's sentence on into
+# the next paragraph, an argument list or an indented example. Lines with wide gaps between words
+# (a usage table in a docstring) and sentences made mostly of names or commas (a list of names) are
+# left alone, and so are headings, tables and code.
+extends: script
+message: "Split this sentence where the subject changes, so each part can be said in one breath."
+level: warning
+scope: sentence & ~heading & ~table.header & ~table.cell
+script: |
+  text := import("text")
+  matches := []
+  max_words := 40
+  max_joins := 3
+  edges := ".,;:!?\"'()[]*_`“”‘’"
+  body := scope
+  blank := text.re_find(`\n[ \t]*\n`, body, 1)
+  if blank != undefined {
+    body = body[:blank[0][0].begin]
+  }
+  body = text.trim_right(body, " \t\r\n")
+  // Stop after a line that ends in a colon, or before a line that opens a list item, because
+  // the lines after it are a list that Vale ran on into the sentence.
+  kept_lines := []
+  kept_length := 0
+  for index, line in text.split(body, "\n") {
+    stripped := text.trim_space(line)
+    if index > 0 && text.re_match(`^(?:[-*+]\s|[0-9]+[.)]\s|\w+\s+--\s|[\w*]+\s*:\s)`, stripped) {
+      break
+    }
+    kept_lines = append(kept_lines, line)
+    kept_length += len(line) + 1
+    if text.has_suffix(stripped, ":") && index + 1 < len(text.split(body, "\n")) {
+      break
+    }
+  }
+  body = text.trim_right(body[:kept_length - 1], " \t\r\n")
+  prose_lines := []
+  for line in kept_lines {
+    if !text.re_match(`\S[ \t]{3,}\S`, text.trim_space(line)) {
+      prose_lines = append(prose_lines, line)
+    }
+  }
+  prose := text.join(prose_lines, "\n")
+  spans := text.re_find("`[^`\n]+`|\\*+", prose, -1)
+  span_count := 0
+  if spans != undefined {
+    span_count = len(spans)
+  }
+  plain := text.re_replace("`[^`\n]+`|\\*+", prose, " x ")
+  tokens := text.re_find(`\S*[A-Za-z0-9]\S*`, plain, -1)
+  word_count := 0
+  if tokens != undefined {
+    word_count = len(tokens)
+  }
+  comma_count := text.count(plain, ",")
+  mostly_names := span_count * 3 > word_count || comma_count * 4 > word_count
+  joins := 0
+  for index := 0; index < word_count; index++ {
+    token := tokens[index][0].text
+    word := text.to_lower(text.trim(token, edges))
+    after_comma := index > 0 && text.has_suffix(tokens[index - 1][0].text, ",")
+    previous := ""
+    if index > 0 {
+      previous = text.to_lower(text.trim(tokens[index - 1][0].text, edges))
+    }
+    following := ""
+    if index + 1 < word_count {
+      following = text.to_lower(text.trim(tokens[index + 1][0].text, edges))
+    }
+    if word == "and" || word == "but" || word == "which" {
+      if after_comma {
+        joins += 1
+      }
+    } else if word == "so" {
+      if (after_comma || following == "that") && token == "so" {
+        joins += 1
+      }
+    } else if word == "because" {
+      joins += 1
+    } else if word == "while" && previous != "a" {
+      joins += 1
+    }
+  }
+  if body != "" && !mostly_names {
+    if word_count > max_words {
+      matches = append(matches, {begin: 0, end: len(body), message: "This sentence has " + word_count + " words. Split it where the subject changes, so each part can be said in one breath."})
+    } else if joins > max_joins {
+      matches = append(matches, {begin: 0, end: len(body), message: "This sentence joins " + joins + " clauses onto the first with 'and', 'but', 'so', 'which', 'while' or 'because'. Split it where the subject changes, so each part can be said in one breath."})
+    }
+  }
+tests:
+  - name: fires on a sentence of more than 40 words
+    input: |
+      The runner writes its own Vale settings into a temporary folder for each run and points Vale at the rules that ship with the plugin, so the results are the same in every repo whatever settings file it has and whichever version of the rules it pinned.
+    contains: Plainspoken.LongSentence
+  - name: says how many words in the message
+    input: |
+      The runner writes its own Vale settings into a temporary folder for each run and points Vale at the rules that ship with the plugin, so the results are the same in every repo whatever settings file it has and whichever version of the rules it pinned.
+    want: '1:1:Plainspoken.LongSentence:This sentence has 47 words. Split it where the subject changes, so each part can be said in one breath.'
+  - name: fires on four chained clauses
+    input: The hook reads the config, and it loads the rules, which takes a second, so the first edit is slow, because nothing is cached yet.
+    contains: Plainspoken.LongSentence
+  - name: counts a name in backticks as one word
+    about: Each of the three names counts once, so the sentence has 41 words.
+    input: |
+      The `plainspoken-prose` command lints `README.md`, `docs/install.md` and every other file that the config names under its paths, and then it prints a line for each finding and a tally at the end that counts each finding by its rule and level.
+    want: '1:1:Plainspoken.LongSentence:This sentence has 41 words. Split it where the subject changes, so each part can be said in one breath.'
+  - name: stays quiet at exactly 40 words
+    input: |
+      The `plainspoken-prose` command lints `README.md`, `docs/install.md` and every other file that the config names under its paths, and then it prints a line for each finding and a tally at the end that counts each finding by rule and level.
+    want: ''
+  - name: fires in a python docstring
+    format: py
+    input: |
+      def run():
+          """Run the checks.
+
+          The runner writes its own Vale settings into a temporary folder for each run and points Vale at the rules that ship with the plugin, so the results are the same in every repo whatever settings file it has and whichever version of the rules it pinned.
+          """
+    contains: Plainspoken.LongSentence
+  - name: fires in a python comment
+    format: py
+    input: |
+      # The runner writes its own Vale settings into a temporary folder for each run and points
+      # Vale at the rules that ship with the plugin, so the results are the same in every repo
+      # whatever settings file it has and whichever version of the rules it pinned.
+      value = 1
+    contains: Plainspoken.LongSentence
+  - name: puts the alert on the right line after non-ASCII text
+    about: Vale's offsets are bytes, so this case pins the line and column after multi-byte text.
+    input: "Été ‘notes’ 漢字.\n\nThe café 漢字 note ran. The hook reads the config, and it loads the rules, which takes a second, so the first edit is slow, because nothing is cached yet.\n"
+    want: '3:23:Plainspoken.LongSentence:This sentence joins 4 clauses onto the first with ''and'', ''but'', ''so'', ''which'', ''while'' or ''because''. Split it where the subject changes, so each part can be said in one breath.'
+  - name: stays quiet on a sentence a speaker can say in one breath
+    input: |
+      The runner writes its own Vale settings for each run, so the results are the same in every repo whatever settings file it has.
+      Every check, including the ones added after review, also passes on the old tree.
+    want: ''
+  - name: stays quiet on three joins and on words that only look like joins
+    input: |
+      The hook reads the config, and it loads the rules, which takes a second, so the first edit is slow.
+      It waits for a while, says so in the log, and asks which file changed so that the next run can skip it, and it stops.
+    want: ''
+  - name: stays quiet on a list of names
+    input: |
+      The rules cover `Dashes`, `BannedWords`, `ChangelogVerb`, `TelegraphicIsNew`, `TelegraphicRename`, `TelegraphicKeyword`, `MissingCan`, `TelegraphicScan`, `AskNoun`, `PostPosedIncluded`, `InvertedSoIs`, `FrontedOnPurpose`, `ChoppyRestart`, `ContrastiveFraming`, `StagedEmphasis` and `TrailingBooster`, plus a few more.
+      Simplify frontier, horizon, floor, surface, exchange rate, regime, trajectory, slice, cell, matched, frozen, headline, confirmatory, protocol, claim gate, lower bound, clears, survives and implicates when they're used for effect.
+    want: ''
+  - name: stays quiet on a heading, a table and a code fence
+    input: |
+      # The runner writes its own Vale settings into a temporary folder for each run and points Vale at the rules that ship with the plugin so the results match everywhere and always
+      
+      | Note |
+      | --- |
+      | The runner writes its own Vale settings into a temporary folder for each run and points Vale at the rules that ship with the plugin, so the results are the same in every repo whatever settings file it has and whichever version of the rules it pinned. |
+      
+      ```text
+      The runner writes its own Vale settings into a temporary folder for each run and points Vale at the rules that ship with the plugin, so the results are the same in every repo whatever settings file it has and whichever version of the rules it pinned.
+      ```
+    want: ''
+  - name: stays quiet on a docstring argument list
+    format: py
+    input: |
+      def run(path, mode, retries):
+          """Copy one file to another place on the disk, retrying when the disk is busy. Arguments:
+              path: the file to copy, which has to exist and be readable by the current user
+              mode -- how to open the target file when it already exists on the disk
+              retries: how many times to try again before the copy gives up for good
+          """
+    want: ''
+  - name: stays quiet on a docstring usage table
+    format: py
+    input: |
+      def run():
+          """Edit a draft into plain English.
+
+              plain_edit.py DRAFT.md                 write DRAFT.edited.md next to the draft
+              plain_edit.py DRAFT.md --out BODY.md   write the edit somewhere else
+              plain_edit.py DRAFT.md --model sonnet  use another Claude model
+              plain_edit.py DRAFT.md --keep "^Signed-off-by:"   one more kind of line to leave alone
+
+          It reads the draft once.
+          """
+    want: ''

@@ -1,15 +1,24 @@
 # Markdown code spans reach the rules as runs of asterisks, while Python comments keep their
-# backticks, so each pattern that follows a code span accepts both.
+# backticks, so each pattern that follows a code span accepts both. The cute verbs only count
+# right after a name in backticks, where they stand in for "adds" or "has", and "grows", "sprouts"
+# and "learns" only count before the new thing they add ("`Config` grows a field"), so "`cache`
+# grows without bound" stays quiet. "carries" also counts
+# before a name in backticks or before "in its header", and "holds X equal" and "builds option N"
+# count anywhere, since nobody says those for "checks they match" or "implements". A question that
+# asks whether to build an option ("Should I build option 2?") is ordinary speech, so it stays quiet.
 extends: existence
 message: "'%s' is changelog shorthand. Use an ordinary verb like 'adds', 'has' or 'now maps'."
 level: warning
 nonword: true
 scope: ~heading & ~table.header & ~table.cell
 tokens:
-  - '(?<=(?:`[^`\n]+`|\*+)\s+)(?:gains|joins)\b'
-  - '\b(?:note|snippet|chunk|hit)s?\s+carr(?:y|ies)\b'
-  - '\bholds\s+the\s+two\s+\w+\s+equal\b'
-  - '\bbuilds\s+option\s+\d+\b'
+  - '(?<=(?:`[^`\n]+`|\*+)\s+)(?:gains|joins|carries)\b'
+  - '(?<=(?:`[^`\n]+`|\*+)\s+)(?:grows|sprouts)\b(?=\s+(?:an?|new|another|`|\*))'
+  - '(?<=(?:`[^`\n]+`|\*+)\s+)learns\b(?=\s+(?:a\s+new|new|`|\*))'
+  - '\bcarr(?:y|ies)\b(?=\s+(?:an?\s+|the\s+|its\s+)?(?:`|\*))'
+  - '\bcarr(?:y|ies)\b(?=[^.;\n]{1,40}?\bin\s+(?:its|their|the)\s+(?:header|headers|front matter|metadata|name|first line)\b)'
+  - '\bhold(?:s|ing)?\s+[^.,;\n]{1,30}?\bequal\b(?=\s*(?:[.,;:)]|$|\s+(?:in|on|across|after|for|under|between)\b))'
+  - '\bbuild(?:s|ing)?\s+(?:option|variant|approach|choice)\s+(?:\d+|[A-Z])\b(?![^.!?\n]*\?)'
 tests:
   - name: fires on gains after a code span
     input: |
@@ -18,15 +27,28 @@ tests:
   - name: fires on joins after a code span
     input: The new `retry` joins the other options.
     contains: "'joins'"
+  - name: fires on grows and learns after a code span
+    input: |
+      `Config` grows a `retry` field, and `scan` learns a new flag.
+    contains: "'grows'"
   - name: fires on notes carry
     input: Every stored note carries a date in its header.
-    contains: "'note carries'"
+    contains: "'carries'"
+  - name: fires on carries before a code span
+    input: Every existing config file carries `version:` at the top.
+    contains: "'carries'"
   - name: fires on holds the two equal
     input: The sort holds the two scores equal.
     contains: "'holds the two scores equal'"
+  - name: fires on holds equal with two names
+    input: A test holds `NAMES` and `LABELS` equal across releases.
+    contains: Plainspoken.ChangelogVerb
   - name: fires on builds option
     input: The plan builds option 2 first.
     contains: "'builds option 2'"
+  - name: fires on builds option with a letter
+    input: This branch builds option B from the review.
+    contains: "'builds option B'"
   - name: fires in a python comment
     format: py
     input: |
@@ -48,4 +70,20 @@ tests:
     input: |
       # Pass *args through, and gains stay the same.
       value = 1
+    want: ''
+  - name: stays quiet on build option in a question
+    input: |
+      Shall I build option 2 for the review?
+      Do you want the branch building option B first, or should it wait?
+    want: ''
+  - name: stays quiet on ordinary uses of carry, hold and build
+    input: |
+      The request carries a token, so the server can check who sent it.
+      Carry the change over to the next branch.
+      Each partner holds an equal share of the shares.
+      The `cache` grows without bound, and `load_config` picks up the file.
+      The `model` learns the weights from the data.
+      Hold the button until the light turns green.
+      The script builds the docs and then the wheel.
+      We picked option 2 because it needs no migration.
     want: ''

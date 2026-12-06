@@ -1,4 +1,6 @@
-# A short sentence that restarts on It, They, That or So, right after the sentence it belongs with.
+# A short sentence that restarts on It, It's, Its, They, That, This or So, right after the
+# sentence it belongs with. It's a suggestion, not a warning, because a short follow-up is
+# sometimes the natural way to say it ("Run it in staging first. It takes about ten minutes.").
 # The rule reads the raw Markdown, so it can see a bold run-in label ("**Label.** It ...") and an
 # open double quote, and so the alert covers the whole follow-up sentence and lands on its own
 # line in a long file. Python comments and docstrings come through without their # marks. The
@@ -12,12 +14,22 @@
 # one line break but not a blank line, so a docstring's summary line and the paragraph under it
 # are never read as one choppy pair, and a follow-up never runs on into a list item, a heading, a
 # quote, a table or a code fence on the next line. A follow-up that already joins its own facts
-# with because, but, so, since or which is left alone, and so is "That being said". Headings,
-# tables, HTML lines, code fences, front matter, a numbered list marker like "1." and a period
-# inside an open code span or double quote on its line are skipped.
+# with because, but, so, since or which is left alone, and so is "That being said", though a "so"
+# that ends the sentence ("Its header says so.") doesn't count as a join. A closer that
+# ClosingAphorism reports ("This keeps every edit fast.", "That matters.") is left to that rule,
+# so the two never give the same sentence opposite advice. Headings, tables, HTML lines, code
+# fences, front matter, a numbered list marker like "1." and a period inside an open code span or
+# double quote on its line are skipped, and so is a period inside a bold run-in label that closes
+# later on the same line ("**1. The plan (2018). This is my pick.**").
+#
+# "This" counts as a restart when it stands for the sentence before ("This saves an import", "This
+# isn't needed", "This would help"), which the next word shows: a verb, a modal, a contraction
+# with n't or an adverb. Before a time word ("This morning", "This week") it opens a time phrase,
+# so it's never a restart. Before any other noun ("This file is new.") it opens a noun phrase, so
+# it only counts when the whole follow-up is a short closer of at most four words after "This".
 extends: script
 message: "Join this short follow-up to the sentence before it with 'and', 'because', 'so' or 'which'."
-level: warning
+level: suggestion
 scope:
   - raw.md
   - comment
@@ -26,7 +38,16 @@ script: |
   matches := []
   abbreviations := {"vs": true, "e.g": true, "i.e": true, "etc": true}
   joiners := {"because": true, "but": true, "so": true, "since": true, "which": true}
+  // The last words of a closer that ClosingAphorism reports instead.
+  aphorism_ends := {"fast": true, "simple": true, "small": true, "cheap": true, "honest": true, "clean": true, "tidy": true, "predictable": true, "safe": true, "readable": true, "boring": true, "quick": true, "light": true, "lean": true, "sane": true, "focused": true, "calm": true, "quiet": true}
+  aphorism_nouns := {"point": true, "key": true, "trick": true, "catch": true, "boundary": true, "difference": true, "constraint": true, "idea": true, "win": true, "deal": true}
+  aphorism_subjects := {"distinction": true, "difference": true, "detail": true, "part": true, "choice": true, "split": true, "tradeoff": true, "trade-off": true, "order": true, "step": true, "rule": true, "one": true, "line": true, "bit": true}
+  aphorism_softeners := {"really": true, "still": true, "actually": true}
   closers := "\"')]*_\u201d\u2019"
+  // Words after "This" that open a time phrase, so "This" is never a restart there.
+  this_time_words := {"morning": true, "afternoon": true, "evening": true, "night": true, "week": true, "weekend": true, "month": true, "year": true, "quarter": true, "time": true, "round": true, "session": true, "sprint": true}
+  // Words after "This" that show it stands for the sentence before: verbs, modals and adverbs.
+  this_pronoun_words := {"is": true, "was": true, "has": true, "had": true, "does": true, "did": true, "will": true, "would": true, "can": true, "could": true, "should": true, "may": true, "might": true, "must": true, "also": true, "only": true, "just": true, "still": true, "never": true, "always": true, "already": true, "now": true, "then": true, "again": true, "alone": true, "really": true, "usually": true, "probably": true, "actually": true, "basically": true, "simply": true, "mostly": true, "likely": true, "finally": true, "clearly": true, "often": true, "sometimes": true, "rarely": true, "broke": true, "made": true, "took": true, "let": true, "put": true, "set": true, "cut": true, "ran": true, "came": true, "went": true, "got": true, "gave": true, "meant": true, "kept": true, "left": true, "felt": true, "found": true, "built": true, "sent": true, "held": true, "wrote": true, "became": true}
   // A token that opens a list item, a heading, a quote, a table row or a code fence.
   next_line_marks := "^([-*+>|#]|[0-9]+[.)]$|```|~~~)"
   edges := ".,;:!?\"'()[]*_`\u201c\u201d\u2018\u2019"
@@ -105,7 +126,16 @@ script: |
     if text.count(so_far, "`") % 2 == 1 || text.count(so_far, "\"") % 2 == 1 {
       return true
     }
-    return text.count(so_far, "\u201c") > text.count(so_far, "\u201d")
+    if text.count(so_far, "\u201c") > text.count(so_far, "\u201d") {
+      return true
+    }
+    // A period inside a bold run-in label, which only counts when the bold closes later on the
+    // same line, so `**kwargs` or `2**10` in a comment never mutes a real hit.
+    line_end := len(scope)
+    if line + 1 < len(starts) {
+      line_end = starts[line + 1]
+    }
+    return text.count(so_far, "**") % 2 == 1 && text.contains(scope[dot:line_end], "**")
   }
   find_end := func(position) {
     words := []
@@ -139,14 +169,68 @@ script: |
     }
   }
   joins_itself := func(restart, words) {
-    for word in words {
-      if joiners[word] {
+    for index, word in words {
+      if joiners[word] && !(word == "so" && index == len(words) - 1) {
         return true
       }
     }
     return restart == "That" && len(words) >= 2 && words[0] == "being" && words[1] == "said"
   }
-  found := text.re_find(`\.(?:[ \t]+|[ \t]*\n[ \t]*)(It|They|That|So)[ \t\r\n]`, scope, -1)
+  // Say whether the word after "This" shows it stands for the sentence before.
+  is_pronoun_this := func(next) {
+    word := text.replace(next, "\u2019", "'", -1)
+    if this_pronoun_words[word] || text.has_suffix(word, "n't") {
+      return true
+    }
+    if text.has_suffix(word, "ed") && len(word) >= 5 && !text.has_suffix(word, "eed") {
+      return true
+    }
+    if !text.has_suffix(word, "s") {
+      return false
+    }
+    for ending in ["ss", "us", "is", "os", "as", "'s"] {
+      if text.has_suffix(word, ending) {
+        return false
+      }
+    }
+    return true
+  }
+  this_restarts := func(words) {
+    if this_time_words[words[0]] {
+      return false
+    }
+    return is_pronoun_this(words[0]) || len(words) <= 4
+  }
+  // The same shapes ClosingAphorism matches, and no wider, so a closer it misses still gets this
+  // rule's suggestion.
+  is_aphorism := func(restart, words) {
+    if restart != "This" && restart != "That" {
+      return false
+    }
+    count := len(words)
+    last := words[count - 1]
+    if last == "matters" {
+      rest := words[:count - 1]
+      if len(rest) > 0 && aphorism_subjects[rest[0]] {
+        rest = rest[1:]
+      }
+      return len(rest) == 0 || (len(rest) == 1 && aphorism_softeners[rest[0]])
+    }
+    if words[0] == "keeps" && count >= 3 && count <= 6 && aphorism_ends[last] {
+      return true
+    }
+    if words[0] != "is" {
+      return false
+    }
+    if count == 3 && words[1] == "the" {
+      return aphorism_nouns[last]
+    }
+    if count == 4 && words[1] == "the" && (words[2] == "whole" || words[2] == "real" || words[2] == "actual") {
+      return aphorism_nouns[last]
+    }
+    return count == 3 && words[1] == "what" && last == "matters"
+  }
+  found := text.re_find(`\.(?:[ \t]+|[ \t]*\n[ \t]*)(It's|It\x{2019}s|Its|It|They|That|This|So)[ \t\r\n]`, scope, -1)
   if found != undefined {
     for hit in found {
       dot := hit[0].begin
@@ -158,7 +242,10 @@ script: |
       if follow_up == undefined || len(follow_up.words) < 2 {
         continue
       }
-      if !joins_itself(hit[1].text, follow_up.words) {
+      if hit[1].text == "This" && !this_restarts(follow_up.words) {
+        continue
+      }
+      if !joins_itself(hit[1].text, follow_up.words) && !is_aphorism(hit[1].text, follow_up.words) {
         matches = append(matches, {begin: dot, end: follow_up.end})
       }
     }
@@ -177,6 +264,35 @@ tests:
   - name: fires on a short restart on So
     input: The run ended early. So the report was short.
     contains: Plainspoken.ChoppyRestart
+  - name: fires on a short restart on This
+    input: The hook checks the config first. This saves an import on every edit.
+    contains: Plainspoken.ChoppyRestart
+  - name: fires on a short restart on It's
+    input: Look at the removed lines for the old name. It's fine with a migration.
+    contains: Plainspoken.ChoppyRestart
+  - name: fires on a short restart on a curly It's
+    input: "Look at the removed lines for the old name. It\u2019s fine with a migration.\n"
+    contains: Plainspoken.ChoppyRestart
+  - name: fires on a short restart on Its
+    input: You get a blind gold-set file. Its header says so.
+    contains: Plainspoken.ChoppyRestart
+  - name: fires on the natural follow-up too, at suggestion level
+    about: Short follow-ups are sometimes natural, which is why this rule is only a suggestion.
+    input: Run the migration in staging first. It takes about ten minutes.
+    want: '1:35:Plainspoken.ChoppyRestart:Join this short follow-up to the sentence before it with ''and'', ''because'', ''so'' or ''which''.'
+  - name: fires on a short closer that ClosingAphorism doesn't report
+    input: |
+      The gate counts per file. That rarely matters.
+      The ratchet counts per rule. That is the main difference.
+    want: |
+      1:25:Plainspoken.ChoppyRestart:Join this short follow-up to the sentence before it with 'and', 'because', 'so' or 'which'.
+      2:28:Plainspoken.ChoppyRestart:Join this short follow-up to the sentence before it with 'and', 'because', 'so' or 'which'.
+  - name: stays quiet on a closer that ClosingAphorism reports
+    input: |
+      The hook checks the config before importing anything else. This keeps every edit fast.
+      The gate counts per file. That distinction matters.
+      The baseline only goes down. This is the whole point.
+    want: ''
   - name: fires when the restart wraps onto the next line
     about: The Python scanner read one line at a time and missed this one.
     input: |
@@ -251,6 +367,37 @@ tests:
   - name: stays quiet after a bold run-in label
     input: '**The chart.** It sits below the old table now.'
     want: ''
+  - name: stays quiet inside a bold run-in label
+    input: |
+      **2. The longer guide by the docs team (2021). This is my pick.**
+      - **The second guide (2019). It reads well.** The rest of the list follows.
+    want: ''
+  - name: fires after a double star that never closes on its line
+    format: py
+    input: |
+      # Pass **kwargs through to the loader. It reads them all.
+      value = 1
+    contains: Plainspoken.ChoppyRestart
+  - name: stays quiet on This before a time word
+    input: |
+      The guide changed a lot. This morning it was a long plan file.
+      The gate shipped. This week the docs catch up.
+    want: ''
+  - name: stays quiet on This before a noun in a longer follow-up
+    input: The script copies the key. This one goes into the login keychain.
+    want: ''
+  - name: fires on This before a noun in a short closer
+    input: The scan checks every folder. This file is new.
+    contains: Plainspoken.ChoppyRestart
+  - name: fires on This before a verb or a contraction
+    input: |
+      The hook reads the config. This would save an import.
+      The hook reads the config. This isn’t needed on merge commits.
+      The hook reads the config. This also covers the gate.
+    want: |
+      1:26:Plainspoken.ChoppyRestart:Join this short follow-up to the sentence before it with 'and', 'because', 'so' or 'which'.
+      2:26:Plainspoken.ChoppyRestart:Join this short follow-up to the sentence before it with 'and', 'because', 'so' or 'which'.
+      3:26:Plainspoken.ChoppyRestart:Join this short follow-up to the sentence before it with 'and', 'because', 'so' or 'which'.
   - name: fires outside a quote
     input: He wrote that the run ended. It was short.
     contains: Plainspoken.ChoppyRestart

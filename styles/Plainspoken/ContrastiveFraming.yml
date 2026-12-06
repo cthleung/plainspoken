@@ -1,0 +1,79 @@
+# A made-up alternative set up only to be knocked down: "isn't a linter, but a gate", "doesn't
+# just run Vale; it ...", "The problem isn't the parser. It's the cache.", "not only X but also Y",
+# "isn't about X" and a fronted "Rather than X, it ...". "isn't about" before a number means
+# "isn't roughly", so it stays quiet. The knocked-down thing has to be a noun
+# phrase ("isn't a linter"), so a real concession ("It isn't fast, but it works", "The flag isn't
+# required, but a warning is printed") stays quiet, and so does a plain "rather than" inside a
+# sentence.
+extends: existence
+message: "Say what it is and drop the alternative nobody suggested."
+level: warning
+nonword: true
+scope: ~heading & ~table.header & ~table.cell
+tokens:
+  - '\b(?:is|are|was|were)(?:n[''’]t|\s+not)\s+(?:a|an|the|just|only|merely|simply|really)\b[^.;:!?\n]{1,60}?,\s+but\s+(?:a|an|rather|instead|simply|merely|just|only|one|something)\b'
+  - '\b(?:[Nn]ot)\s+(?:just|only|merely|simply)\s+[^.;:!?\n]{1,60}?,?\s+but\s+(?:also\s+)?'
+  - '\b(?:does|do|did|is|are|was|were)(?:n[''’]t|\s+not)\s+(?:just|only|merely|simply)\b[^.;!?\n]{1,80}?(?:[,;]\s*|\.\s+|\s+-\s+)(?:[Ii]t|[Tt]hey|[Tt]his|[Ww]e)(?:[''’](?:s|re))?\b'
+  - '(?:\b(?:is|are|was|were)(?:n[''’]t|\s+not)|[''’](?:s|re)\s+not)\s+(?:a|an|the|just|only|merely|really|some|my|your|our|their)\b[^.;!?\n]{0,50}?(?:[;,]\s*|\.\s+)(?:[Ii]t[''’]s|[Ii]t\s+is|[Tt]hey[''’]re|[Tt]his\s+is|[Tt]hat[''’]s)\b'
+  - '(?:\b(?:is|are|was|were)(?:n[''’]t|\s+not)|[''’](?:s|re)\s+not)\s+(?:really\s+)?about\b(?!\s+[~$€£]?\d)'
+  - '(?m)(?<=^|[.!?]\s+|^[ \t]*(?:[-*]|#+|""")[ \t]*)Rather than\b[^.,;!?\n]{1,80},\s+(?:it|this|they|that|we|the)\b'
+tests:
+  - name: fires on isn't X, but Y
+    input: This module isn't a general-purpose linter, but a focused gate that checks only changed lines.
+    contains: Plainspoken.ContrastiveFraming
+  - name: fires on doesn't just X; it Y
+    input: The runner doesn't just invoke Vale; it writes its own settings folder on every run.
+    contains: Plainspoken.ContrastiveFraming
+  - name: fires on doesn't just X, it Y
+    input: The hook doesn't just block the edit, it explains what to change.
+    contains: Plainspoken.ContrastiveFraming
+  - name: fires on a knocked-down noun across two sentences
+    input: The problem isn't the parser. It's the cache that never empties.
+    contains: Plainspoken.ContrastiveFraming
+  - name: fires on not X; it's Y
+    input: That's not a bug; it's how the ratchet keeps counts from going up.
+    contains: Plainspoken.ContrastiveFraming
+  - name: fires on not only X but also Y
+    input: The scan checks not only names but also docstrings.
+    contains: Plainspoken.ContrastiveFraming
+  - name: fires on isn't about
+    input: This change isn't about speed, and the numbers barely moved.
+    contains: Plainspoken.ContrastiveFraming
+  - name: fires on a fronted rather than that reveals the real thing
+    input: Rather than reading the whole tree, it only looks at the staged files.
+    contains: Plainspoken.ContrastiveFraming
+  - name: fires in a python comment
+    format: py
+    input: |
+      # This isn't a cache, but a plain dict that lives for one run.
+      value = 1
+    contains: Plainspoken.ContrastiveFraming
+  - name: stays quiet on a real concession
+    input: |
+      It isn't fast, but it works on every platform we test.
+      The flag is not required, but the hook prints a note without it.
+      The flag isn't required, but a warning is printed without it.
+    want: ''
+  - name: stays quiet on a plain negative followed by a new fact
+    input: |
+      The cache isn't built yet. It's created on the first run.
+      The file isn't there, so the hook skips it.
+      Vale is not installed on the build machine, and the step is skipped.
+      Pickle is not used; it is complex and slow.
+    want: ''
+  - name: stays quiet on rather than inside a sentence and on an imperative
+    input: |
+      Findings are matched by scope and detail rather than by line number.
+      Rather than parse the file twice, cache the result in a variable.
+    want: ''
+  - name: stays quiet on isn't about before a number
+    about: Here "about" means roughly, so nothing is being knocked down.
+    input: |
+      The real total isn't about 300, and the dashboard rounds it.
+      The bill wasn't about $20 after the refund.
+    want: ''
+  - name: stays quiet on a negative that isn't a contrast
+    input: |
+      The hook doesn't run on merge commits.
+      Not every file has a docstring, and the scanner counts the ones that don't.
+    want: ''
