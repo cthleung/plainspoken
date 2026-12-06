@@ -139,7 +139,7 @@ def run_plugin_hook(payload: dict | str, cwd: Path) -> subprocess.CompletedProce
     """Run the plugin's real PreToolUse launcher, the way Claude Code runs it in every repo."""
     text = payload if isinstance(payload, str) else json.dumps(payload)
     return subprocess.run(
-        ["sh", str(GATE_SCRIPT)], cwd=cwd, input=text, capture_output=True, text=True,
+        ["bash", str(GATE_SCRIPT)], cwd=cwd, input=text, capture_output=True, text=True,
         encoding="utf-8", env=make_git_env(), check=False,
     )
 
