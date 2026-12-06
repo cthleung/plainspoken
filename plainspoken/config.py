@@ -11,6 +11,7 @@ The file has five tables, and every key is optional:
     folders = ["mypackage", "tools/build scripts"]  # folders the code scanner reads
     done_folders = ["mypackage/core"]  # clean folders, where any new finding blocks
     exclude = ["mypackage/vendored/**"]  # globs the scanner skips
+    tests = ["tests"]  # scanned folders that hold tests, checked apart from the code
     baseline = ".readability/baseline"  # the folder in the repo that holds the ratchet's counts
 
     [names]
@@ -64,11 +65,15 @@ SKIPPED_FOLDERS = frozenset({
     "__pycache__", ".git", ".venv", "venv", "node_modules", ".tox", ".mypy_cache", ".ruff_cache",
     ".pytest_cache",
 })
+# The characters that make a config entry a glob instead of a plain folder or file path.
+GLOB_CHARACTERS = frozenset("*?[")
+# A made-up file name, for asking whether `[code] folders` covers the files in a tests folder.
+UNSCANNED_PROBE = "test_any.py"
 # The Vale rules read Markdown and Python files, and nothing else.
 LINTED_SUFFIXES = (".md", ".py")
 
 KNOWN_KEYS = {
-    "code": {"folders", "done_folders", "exclude", "baseline"},
+    "code": {"folders", "done_folders", "exclude", "tests", "baseline"},
     "names": {"glossary", "glossary_file", "glossary_heading", "frozen"},
     "prose": {
         "paths", "exclude", "vale", "keep_patterns", "banned_words", "long_sentence_words",
@@ -95,12 +100,14 @@ def make_empty_glossary() -> Mapping[str, str]:
 class CodeConfig:
     """Hold the `[code]` table: which folders the scanner reads and which ones are fully clean.
 
-    `baseline` is the folder for the ratchet's counts, relative to the config's folder.
+    `tests` names the scanned folders that hold tests, and `baseline` is the folder for the
+    ratchet's counts, both relative to the config's folder.
     """
 
     folders: tuple[str, ...] = ()
     done_folders: tuple[str, ...] = ()
     exclude: tuple[str, ...] = ()
+    tests: tuple[str, ...] = ()
     baseline: str = DEFAULT_BASELINE
 
 
@@ -312,6 +319,7 @@ def read_config(config_path: str | Path) -> ReadabilityConfig:
         unknown_keys=list_unknown_keys(tables),
     )
     report_unknown_keys(readability)
+    report_unscanned_tests(readability)
     return readability
 
 
@@ -319,18 +327,39 @@ def read_code_table(reader: TableReader) -> CodeConfig:
     """Build the `[code]` settings from the parsed file, refusing a baseline outside the repo.
 
     `--update-baseline` writes and deletes files in the baseline folder, so a config in a cloned
-    repo mustn't be able to point it anywhere else on the computer.
+    repo mustn't be able to point it anywhere else on the computer. A tests entry has to name a
+    folder, because each folder inside it gets its own baseline file and a glob has no such folder.
     """
     baseline = reader.read_string("code", "baseline") or DEFAULT_BASELINE
     if not stays_inside(baseline):
         raise reader.fail(
             f"[code] baseline has to stay inside the repo, and {baseline!r} doesn't"
         )
+    tests = reader.read_strings("code", "tests")
+    for entry in tests:
+        if not is_plain_folder(entry):
+            raise reader.fail(f"[code] tests lists folders in the repo, and {entry!r} isn't one")
     return CodeConfig(
         folders=reader.read_strings("code", "folders"),
         done_folders=reader.read_strings("code", "done_folders"),
         exclude=reader.read_strings("code", "exclude"),
+        tests=tests,
         baseline=baseline,
+    )
+
+
+def is_plain_folder(entry: str) -> bool:
+    """Say whether a config entry names one folder in the repo, written the one way it's matched.
+
+    Paths are matched as text with forward slashes, so a backslash, a glob, an empty part, a `.`
+    or `..` part, or a `.py` file would never line up with a scanned path. A leading `./` and a
+    trailing slash are fine, since every entry is cleaned of those before it's used.
+    """
+    cleaned = entry.strip().removeprefix("./").rstrip("/")
+    if "\\" in cleaned or GLOB_CHARACTERS.intersection(cleaned) or cleaned.endswith(".py"):
+        return False
+    return stays_inside(cleaned) and all(
+        part not in ("", ".", "..") for part in cleaned.split("/")
     )
 
 
@@ -437,6 +466,26 @@ def report_unknown_keys(readability: ReadabilityConfig, stream: TextIO | None = 
         reported_unknown_keys.add(seen)
         print(f"plainspoken: {readability.path} has an unknown key {key}, so it was ignored",
               file=output)
+
+
+def report_unscanned_tests(readability: ReadabilityConfig, stream: TextIO | None = None) -> None:
+    """Print one warning line for each tests folder that `[code] folders` doesn't cover.
+
+    The scanner only reads the folders in `folders`, so a tests folder missing from it is never
+    scanned and the setting does nothing for it. Like an unknown key, each one is reported once per
+    process.
+    """
+    output = stream or sys.stderr
+    for entry in readability.code.tests:
+        cleaned = entry.strip().removeprefix("./").rstrip("/")
+        seen = (str(readability.path), f"code.tests.{cleaned}")
+        if matches_any(f"{cleaned}/{UNSCANNED_PROBE}", readability.code.folders):
+            continue
+        if seen in reported_unknown_keys:
+            continue
+        reported_unknown_keys.add(seen)
+        print(f"plainspoken: {readability.path} has {cleaned!r} in [code] tests but not in "
+              "[code] folders, so it isn't scanned", file=output)
 
 
 @dataclass(frozen=True)

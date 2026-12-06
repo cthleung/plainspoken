@@ -22,6 +22,9 @@ FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 # A keep needs a reason after a spaced hyphen, so "# style: keep short-name" alone keeps nothing.
 KEEP_PATTERN = re.compile(r"style:\s*keep\s+([a-z][a-z0-9-]*)\s+-\s+\S")
+# The only places Python ends a line. `str.splitlines` also breaks on characters like U+2028, which
+# can sit inside a string, and that would put every later line out of step with ast and tokenize.
+LINE_END_PATTERN = re.compile(r"\r\n|\r|\n")
 
 
 @dataclass(frozen=True)
@@ -87,6 +90,10 @@ class ParsedFile:
         """Build a Finding for this file, working out the scope from the line when none is given."""
         return Finding(rule, self.path, scope or self.find_scope(line), detail, line)
 
+    def find_comment_lines(self) -> set[int]:
+        """Return the lines that hold a comment and nothing else."""
+        return {line for line, _ in self.comments if self.lines[line - 1].lstrip().startswith("#")}
+
 
 def read_comments(source: str) -> list[tuple[int, str]]:
     """Return every real comment in the source as (line, text), skipping hashes inside strings."""
@@ -126,15 +133,15 @@ def parse_file(source: str, path: str, settings: CodeSettings | None = None) -> 
 
     Newer Pythons warn about things like invalid escape sequences while parsing, and those
     warnings have nothing to do with style. Without settings, the file is judged with an empty
-    glossary from the working folder.
+    glossary from the working folder. The lines are split only where Python ends a line, so line
+    numbers stay the same as the ones ast and tokenize give.
     """
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tree = ast.parse(source, filename=path)
     comments = read_comments(source)
-    parsed = ParsedFile(
-        path, source, tree, source.splitlines(), comments, settings or make_memory_settings()
-    )
+    lines = LINE_END_PATTERN.split(source)
+    parsed = ParsedFile(path, source, tree, lines, comments, settings or make_memory_settings())
     parsed.definitions = list_definitions(tree)
     return parsed
 

@@ -24,6 +24,7 @@ FULL_CONFIG = """
 folders = ["mypackage", "tools/build scripts"]
 done_folders = ["mypackage/core"]
 exclude = ["mypackage/vendored/**"]
+tests = ["mypackage/tests", "./mypackage/checks/"]
 baseline = "checks/counts"
 
 [names]
@@ -121,6 +122,7 @@ def test_reads_every_key(tmp_path):
     assert readability.code.folders == ("mypackage", "tools/build scripts")
     assert readability.code.done_folders == ("mypackage/core",)
     assert readability.code.exclude == ("mypackage/vendored/**",)
+    assert readability.code.tests == ("mypackage/tests", "./mypackage/checks/")
     assert dict(readability.names.glossary) == {"cfg": "settings", "msg": "message"}
     assert readability.names.glossary_file is None
     assert readability.names.frozen == ("user_id", "created_at")
@@ -153,6 +155,7 @@ def test_the_example_config_in_the_docs_has_only_known_keys(capsys):
 def test_defaults_when_the_file_is_empty(tmp_path):
     readability = read_config(make_repo(tmp_path / "repo", "") / CONFIG_NAME)
     assert readability.code.folders == ()
+    assert readability.code.tests == ()
     assert dict(readability.names.glossary) == {}
     assert readability.names.glossary_heading == DEFAULT_GLOSSARY_HEADING
     assert readability.prose.paths == ()
@@ -305,6 +308,40 @@ def test_a_baseline_outside_the_repo_is_refused(tmp_path, baseline):
     text = f'[code]\nbaseline = "{baseline}"\n'
     with pytest.raises(ConfigError, match=r"\[code\] baseline has to stay inside"):
         read_config(make_repo(tmp_path / "repo", text) / CONFIG_NAME)
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "tests/*", "**/tests", "test[s]", ".", "../tests", "/tests", "a/../tests", "tests/.",
+        "tests//unit", "tests/test_a.py", "tests\\unit", "..\\tests", "C:\\tests", "C:/tests",
+    ],
+)
+def test_a_tests_entry_that_is_not_a_folder_in_the_repo_is_refused(tmp_path, entry):
+    """Refuse anything in [code] tests that can never match a scanned folder, naming the entry."""
+    text = f"[code]\ntests = ['{entry}']\n"
+    with pytest.raises(ConfigError, match=r"\[code\] tests lists folders in the repo"):
+        read_config(make_repo(tmp_path / "repo", text) / CONFIG_NAME)
+
+
+@pytest.mark.parametrize("entry", ["tests", "./tests/", "pkg/tests", "end to end"])
+def test_a_tests_folder_is_read(tmp_path, capsys, entry):
+    """Read a plain folder in [code] tests, with no warning when [code] folders covers it."""
+    text = f"[code]\nfolders = ['.']\ntests = ['{entry}']\n"
+    readability = read_config(make_repo(tmp_path / "repo", text) / CONFIG_NAME)
+    assert readability.code.tests == (entry,)
+    assert capsys.readouterr().err == ""
+
+
+def test_a_tests_folder_missing_from_folders_warns_once(tmp_path, capsys):
+    """Warn once that a tests folder outside [code] folders is never scanned."""
+    text = "[code]\nfolders = ['app']\ntests = ['tests', 'app/tests']\n"
+    config_path = make_repo(tmp_path / "repo", text) / CONFIG_NAME
+    read_config(config_path)
+    read_config(config_path)
+    warnings = capsys.readouterr().err.splitlines()
+    assert len(warnings) == 1
+    assert "'tests' in [code] tests but not in [code] folders" in warnings[0]
 
 
 @pytest.mark.parametrize("baseline", [".readability/counts", "./counts", "tools/../counts"])

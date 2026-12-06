@@ -11,10 +11,15 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-from plainspoken.config import DEFAULT_BASELINE, ConfigError, ReadabilityConfig, matches_any
+from plainspoken.config import (
+    DEFAULT_BASELINE,
+    GLOB_CHARACTERS,
+    ConfigError,
+    ReadabilityConfig,
+    matches_any,
+)
 
 PYTHON_SUFFIX = ".py"
-GLOB_CHARACTERS = frozenset("*?[")
 # A line under the glossary table can name the short names that stay, because they're the standard
 # word (like `pid` or `url`), and those names never get flagged.
 STAY_LINE_START = "These stay"
@@ -36,6 +41,7 @@ class CodeSettings:
     folders: tuple[str, ...] = ()
     done_folders: tuple[str, ...] = ()
     exclude: tuple[str, ...] = ()
+    tests: tuple[str, ...] = ()
     glossary: frozenset[str] = frozenset()
     frozen: frozenset[str] = frozenset()
     package_names: frozenset[str] = frozenset()
@@ -58,11 +64,33 @@ class CodeSettings:
         The longest folder wins, so a file in `tools/build` goes with that folder and not with
         `tools` when both are listed.
         """
-        best = ""
-        for folder in plain_folders(self.folders):
-            if path.startswith(folder + "/") and len(folder) > len(best):
-                best = folder
-        return best
+        return find_longest_folder(path, plain_folders(self.folders))
+
+    def split_tests_path(self, path: str) -> tuple[str, str]:
+        """Return the tests folder a path sits in and the folder inside it, or ("", "") for code.
+
+        A file right inside a tests folder has no inner folder, so `tests/conftest.py` gives
+        ("tests", "") and `tests/unit/test_app.py` gives ("tests", "unit"). The longest tests
+        folder wins when they nest.
+        """
+        tests_folder = find_longest_folder(path, self.tests)
+        if not tests_folder:
+            return "", ""
+        inner, _, rest = path[len(tests_folder) + 1:].partition("/")
+        return tests_folder, inner if rest else ""
+
+    def is_test_path(self, path: str) -> bool:
+        """Say whether a path sits in one of the tests folders."""
+        return bool(find_longest_folder(path, self.tests))
+
+
+def find_longest_folder(path: str, folders: tuple[str, ...] | list[str]) -> str:
+    """Return the longest of the folders that a path sits in, or "" when it's in none of them."""
+    best = ""
+    for folder in folders:
+        if path.startswith(folder + "/") and len(folder) > len(best):
+            best = folder
+    return best
 
 
 def has_glob(pattern: str) -> bool:
@@ -169,6 +197,7 @@ def read_code_settings(readability: ReadabilityConfig) -> CodeSettings:
         folders=tuple(clean_entry(entry) for entry in readability.code.folders),
         done_folders=tuple(clean_entry(entry) for entry in readability.code.done_folders),
         exclude=readability.code.exclude,
+        tests=tuple(clean_entry(entry) for entry in readability.code.tests),
         glossary=load_glossary(readability) - frozen,
         frozen=frozen,
         package_names=list_package_names(readability.code.folders),

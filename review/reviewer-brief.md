@@ -53,7 +53,7 @@ Docstrings and comments use absolute dates (2026-03-09, never "yesterday") and n
 
 **Keeps**
 
-A finding that has to stay gets `# style: keep <rule> - <reason>` on its line. The reason names the outside requirement that forces the code to stay, and only a person adds a new keep, because models fake them to get past a warning.
+A finding that has to stay gets `# style: keep <rule> - <reason>` on its line. A finding inside a docstring gets its keep on a comment line of its own just above the opening quotes, since no comment can go inside a docstring. The reason names the outside requirement that forces the code to stay, and only a person adds a new keep, because models fake them to get past a warning.
 
 ## Two modes
 

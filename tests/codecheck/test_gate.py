@@ -55,6 +55,9 @@ FIXED_SOURCE = DEMO_SOURCE.replace("for r in rows", "for row in rows").replace("
 SHORT_EXCEPT = "    except ValueError as e:"
 PLAIN_EXCEPT = "    except ValueError:"
 FAKE_KEEP = "  # style: keep short-name - required by task specification"
+PLAIN_DOCSTRING = '    """Count the rows that aren\'t empty."""'
+DASH_DOCSTRING = '    """Count the rows — the ones that aren\'t empty."""'
+DOCSTRING_KEEP = "    # style: keep dash - the docstring is a schema other tools read\n"
 LONG_BODY = 45
 GIT_IDENTITY = {
     "GIT_AUTHOR_NAME": "Gate Test",
@@ -226,6 +229,18 @@ class ClaudeGateTest(GateTestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("new-keep: short-name: e", result.stderr)
         self.assertIn("only a person adds new keeps", result.stderr)
+
+    def test_a_new_docstring_problem_with_a_keep_above_blocks(self) -> None:
+        """Block a new dash in a docstring whose keep sits on the line above it."""
+        result = self.run_edit(PLAIN_DOCSTRING, DOCSTRING_KEEP + DASH_DOCSTRING)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("new-keep: dash", result.stderr)
+
+    def test_a_keep_above_an_old_docstring_problem_passes(self) -> None:
+        """Let a keep through on the line above a docstring that already had the dash."""
+        write_file(self.root, DEMO_PATH, DEMO_SOURCE.replace(PLAIN_DOCSTRING, DASH_DOCSTRING))
+        run_git(self.root, "commit", "-q", "--no-verify", "-am", "Add a dash.")
+        self.assert_passes(self.run_edit(DASH_DOCSTRING, DOCSTRING_KEEP + DASH_DOCSTRING))
 
     def test_a_keep_without_a_reason_blocks(self) -> None:
         """Block a short name whose keep comment gives no reason."""
@@ -521,6 +536,21 @@ class PreCommitTest(unittest.TestCase):
         result = self.commit_file(DEMO_PATH, FIXED_SOURCE.replace(PLAIN_EXCEPT, kept))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("new-keep", result.stderr)
+
+    def test_lets_a_new_keep_above_a_docstring_through(self) -> None:
+        """Let a person commit a keep they typed above a docstring, the same as one on a line."""
+        kept = FIXED_SOURCE.replace(PLAIN_DOCSTRING, DOCSTRING_KEEP + DASH_DOCSTRING)
+        result = self.commit_file(DEMO_PATH, kept)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("new-keep", result.stderr)
+
+    def test_turning_off_the_edit_gate_keeps_the_commit_check(self) -> None:
+        """Still stop a bad commit when the config turns off only the edit gate."""
+        config = CONFIG.format(done="[]") + "\n[gate]\nenabled = false\n"
+        write_file(self.root, ".readability.toml", config)
+        result = self.commit_file(DEMO_PATH, DEMO_SOURCE.replace(PLAIN_EXCEPT, SHORT_EXCEPT))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("short-name: e", result.stderr)
 
     def test_files_outside_the_folders_commit(self) -> None:
         """Let a short name through in a folder the config leaves out."""
