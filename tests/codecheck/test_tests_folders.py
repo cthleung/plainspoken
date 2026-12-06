@@ -181,10 +181,37 @@ def test_old_files_for_tests_folders_are_replaced_and_listed_ones_are_not_writte
 
 def test_a_tests_folder_file_counts_as_an_old_baseline_file() -> None:
     """Recognize tests-unit.json as a file that could hold a path in tests/unit, and no other."""
-    assert baseline_file.could_hold("tests-unit.json", "tests/unit/test_a.py")
-    assert baseline_file.could_hold("tests-unit.json", "tests/unit/deep/test_a.py")
-    assert not baseline_file.could_hold("tests-unit.json", "tests/test_a.py")
-    assert not baseline_file.could_hold("tests-unit.json", "tests/other/test_a.py")
+    tests = ("tests",)
+    assert baseline_file.could_hold("tests-unit.json", "tests/unit/test_a.py", tests)
+    assert baseline_file.could_hold("tests-unit.json", "tests/unit/deep/test_a.py", tests)
+    assert not baseline_file.could_hold("tests-unit.json", "tests/test_a.py", tests)
+    assert not baseline_file.could_hold("tests-unit.json", "tests/other/test_a.py", tests)
+    assert not baseline_file.could_hold("tests-unit.json", "tests/unit/test_a.py")
+    assert not baseline_file.could_hold("app-unit.json", "app/unit/a.py", tests)
+
+
+def test_without_tests_folders_a_dash_named_file_is_left_alone(tmp_path: Path) -> None:
+    """Keep a file like a-b.json that holds paths in a/b, as before, when no tests are set."""
+    settings = make_settings(tmp_path, ("a",), ())
+    folder = settings.baseline_dir
+    folder.mkdir(parents=True)
+    (folder / "a-b.json").write_text('{"a/b/x.py": {"dash": 1}}\n', "utf-8")
+    baseline_file.write_baseline({"a/b/x.py": {"dash": 1}}, settings)
+    assert "a-b.json" in read_names(folder)
+    assert json.loads((folder / "a-b.json").read_text("utf-8")) == {"a/b/x.py": {"dash": 1}}
+
+
+def test_a_dash_named_file_with_other_paths_is_left_alone(tmp_path: Path) -> None:
+    """Leave a tests-style name alone when its paths sit outside that tests folder."""
+    settings = make_settings(tmp_path, ("src", "tests"), ("tests",))
+    folder = settings.baseline_dir
+    folder.mkdir(parents=True)
+    stranger = '{"legacy/x.py": {"dash": 2}}\n'
+    (folder / "tests-legacy.json").write_text(stranger, "utf-8")
+    (folder / "tests-empty.json").write_text("{}\n", "utf-8")
+    baseline_file.write_baseline({}, settings)
+    assert (folder / "tests-legacy.json").read_text("utf-8") == stranger
+    assert "tests-empty.json" in read_names(folder)
 
 
 def test_disagreeing_files_are_settled_by_the_tests_folder_file(tmp_path: Path) -> None:

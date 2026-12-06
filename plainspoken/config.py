@@ -67,6 +67,8 @@ SKIPPED_FOLDERS = frozenset({
 })
 # The characters that make a config entry a glob instead of a plain folder or file path.
 GLOB_CHARACTERS = frozenset("*?[")
+# A made-up file name, for asking whether `[code] folders` covers the files in a tests folder.
+UNSCANNED_PROBE = "test_any.py"
 # The Vale rules read Markdown and Python files, and nothing else.
 LINTED_SUFFIXES = (".md", ".py")
 
@@ -317,6 +319,7 @@ def read_config(config_path: str | Path) -> ReadabilityConfig:
         unknown_keys=list_unknown_keys(tables),
     )
     report_unknown_keys(readability)
+    report_unscanned_tests(readability)
     return readability
 
 
@@ -334,7 +337,7 @@ def read_code_table(reader: TableReader) -> CodeConfig:
         )
     tests = reader.read_strings("code", "tests")
     for entry in tests:
-        if GLOB_CHARACTERS.intersection(entry) or not stays_inside(entry):
+        if not is_plain_folder(entry):
             raise reader.fail(f"[code] tests lists folders in the repo, and {entry!r} isn't one")
     return CodeConfig(
         folders=reader.read_strings("code", "folders"),
@@ -342,6 +345,21 @@ def read_code_table(reader: TableReader) -> CodeConfig:
         exclude=reader.read_strings("code", "exclude"),
         tests=tests,
         baseline=baseline,
+    )
+
+
+def is_plain_folder(entry: str) -> bool:
+    """Say whether a config entry names one folder in the repo, written the one way it's matched.
+
+    Paths are matched as text with forward slashes, so a backslash, a glob, an empty part, a `.`
+    or `..` part, or a `.py` file would never line up with a scanned path. A leading `./` and a
+    trailing slash are fine, since every entry is cleaned of those before it's used.
+    """
+    cleaned = entry.strip().removeprefix("./").rstrip("/")
+    if "\\" in cleaned or GLOB_CHARACTERS.intersection(cleaned) or cleaned.endswith(".py"):
+        return False
+    return stays_inside(cleaned) and all(
+        part not in ("", ".", "..") for part in cleaned.split("/")
     )
 
 
@@ -448,6 +466,26 @@ def report_unknown_keys(readability: ReadabilityConfig, stream: TextIO | None = 
         reported_unknown_keys.add(seen)
         print(f"plainspoken: {readability.path} has an unknown key {key}, so it was ignored",
               file=output)
+
+
+def report_unscanned_tests(readability: ReadabilityConfig, stream: TextIO | None = None) -> None:
+    """Print one warning line for each tests folder that `[code] folders` doesn't cover.
+
+    The scanner only reads the folders in `folders`, so a tests folder missing from it is never
+    scanned and the setting does nothing for it. Like an unknown key, each one is reported once per
+    process.
+    """
+    output = stream or sys.stderr
+    for entry in readability.code.tests:
+        cleaned = entry.strip().removeprefix("./").rstrip("/")
+        seen = (str(readability.path), f"code.tests.{cleaned}")
+        if matches_any(f"{cleaned}/{UNSCANNED_PROBE}", readability.code.folders):
+            continue
+        if seen in reported_unknown_keys:
+            continue
+        reported_unknown_keys.add(seen)
+        print(f"plainspoken: {readability.path} has {cleaned!r} in [code] tests but not in "
+              "[code] folders, so it isn't scanned", file=output)
 
 
 @dataclass(frozen=True)

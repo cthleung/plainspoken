@@ -265,7 +265,7 @@ def write_baseline(
     for name, folder_counts in grouped.items():
         text = json.dumps(folder_counts, indent=2, sort_keys=True) + "\n"
         (folder / name).write_text(text, encoding="utf-8", newline="\n")
-    remove_stale_files(folder, set(grouped))
+    remove_stale_files(folder, set(grouped), settings.tests)
 
 
 def list_kept_files(settings: CodeSettings, folder: Path) -> list[str]:
@@ -281,9 +281,27 @@ def list_kept_files(settings: CodeSettings, folder: Path) -> list[str]:
     ]
     tests_files = [name_tests_file(tests_folder, "") for tests_folder in settings.tests]
     for baseline_path in sorted(folder.glob("*.json")):
-        if any(is_tests_file(baseline_path.name, own_name) for own_name in tests_files):
+        named_for_tests = any(
+            is_tests_file(baseline_path.name, own_name) for own_name in tests_files
+        )
+        if named_for_tests and holds_only_own_paths(baseline_path, settings):
             names.append(baseline_path.name)
     return list(dict.fromkeys(names))
+
+
+def holds_only_own_paths(baseline_path: Path, settings: CodeSettings) -> bool:
+    """Say whether every path in a baseline file is one the config now writes to that file.
+
+    An empty file holds nothing anyone else wrote, so it counts. A file with a path from anywhere
+    else was written by someone else, so a write leaves it as it is.
+    """
+    try:
+        data = json.loads(baseline_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return False
+    if not is_counts(data):
+        return False
+    return all(find_owner_file(path, settings) == baseline_path.name for path in data)
 
 
 def is_tests_file(file_name: str, own_name: str) -> bool:
@@ -305,18 +323,19 @@ def needs_sources_file(folder: Path, written: set[str], sources: tuple[str, ...]
     return not existing or not existing <= written
 
 
-def remove_stale_files(folder: Path, written: set[str]) -> None:
+def remove_stale_files(folder: Path, written: set[str], tests: tuple[str, ...] = ()) -> None:
     """Delete the baseline files this run didn't write that an earlier config wrote.
 
     Only a file that holds counts, and whose name every path in it could have come from, gets
-    deleted, so anything else in the folder stays where it is.
+    deleted, so anything else in the folder stays where it is. `tests` is the config's tests
+    folders, whose files for the folders inside them only count when they're set.
     """
     for baseline_path in sorted(folder.glob("*.json")):
-        if baseline_path.name not in written and is_old_baseline_file(baseline_path):
+        if baseline_path.name not in written and is_old_baseline_file(baseline_path, tests):
             baseline_path.unlink()
 
 
-def is_old_baseline_file(baseline_path: Path) -> bool:
+def is_old_baseline_file(baseline_path: Path, tests: tuple[str, ...] = ()) -> bool:
     """Say whether a file looks like one that write_baseline wrote, by its name and its content."""
     try:
         data = json.loads(baseline_path.read_text(encoding="utf-8"))
@@ -325,20 +344,21 @@ def is_old_baseline_file(baseline_path: Path) -> bool:
     # An empty file proves nothing about who wrote it, so it stays like any other stranger.
     if not is_counts(data) or not data:
         return False
-    return all(could_hold(baseline_path.name, path) for path in data)
+    return all(could_hold(baseline_path.name, path, tests) for path in data)
 
 
-def could_hold(file_name: str, path: str) -> bool:
+def could_hold(file_name: str, path: str, tests: tuple[str, ...] = ()) -> bool:
     """Say whether a folder above a path would have its counts written to this file name.
 
-    A tests folder's name for a folder inside it, like tests-unit.json, counts too.
+    When the path is in one of the tests folders, that folder's name for the folder inside it,
+    like tests-unit.json, counts too.
     """
     folders = path.split("/")[:-1]
     names = set()
     for end in range(1, len(folders) + 1):
         above = "/".join(folders[:end])
         names.add(name_baseline_file(above))
-        if end < len(folders):
+        if above in tests and end < len(folders):
             names.add(name_tests_file(above, folders[end]))
     return file_name in names
 
