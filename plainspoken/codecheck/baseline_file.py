@@ -259,7 +259,7 @@ def write_baseline(
         kept_labels = {label: count for label, count in labels.items() if count > 0}
         if kept_labels:
             grouped.setdefault(find_owner_file(path, settings), {})[path] = kept_labels
-    if needs_sources_file(folder, set(grouped), sources):
+    if not settings.tests or needs_sources_file(folder, set(grouped), sources):
         sources_text = SOURCES_HEADER + "".join(f"{source}\n" for source in sources)
         (folder / SOURCES_FILE).write_text(sources_text, encoding="utf-8", newline="\n")
     for name, folder_counts in grouped.items():
@@ -293,11 +293,11 @@ def is_tests_file(file_name: str, own_name: str) -> bool:
 
 
 def needs_sources_file(folder: Path, written: set[str], sources: tuple[str, ...]) -> bool:
-    """Say whether a write puts counted-rules.txt in the folder.
+    """Say whether a write with tests folders puts counted-rules.txt in the folder.
 
     A folder of counts without the list already reads as every source. When this write rewrites
     every count file there and still counts every source, the list would add nothing, so it isn't
-    added, and a baseline folder kept without one stays that way.
+    added, and a baseline folder another scanner keeps in the same layout stays as it is.
     """
     if (folder / SOURCES_FILE).exists() or tuple(sources) != EVERY_SOURCE:
         return True

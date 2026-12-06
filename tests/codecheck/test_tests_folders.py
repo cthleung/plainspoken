@@ -200,8 +200,11 @@ def test_disagreeing_files_are_settled_by_the_tests_folder_file(tmp_path: Path) 
 
 
 def test_counted_rules_is_only_added_when_it_says_something(tmp_path: Path) -> None:
-    """Leave counted-rules.txt out of a folder whose counts already read as every source."""
-    settings = make_settings(tmp_path, ("app",), ())
+    """Leave counted-rules.txt out of a folder whose counts already read as every source.
+
+    That only happens with tests folders set, so a repo without them gets the file as before.
+    """
+    settings = make_settings(tmp_path, ("app",), ("tests",))
     folder = settings.baseline_dir
     folder.mkdir(parents=True)
     for name in ("app.json", "root.json"):
@@ -210,6 +213,17 @@ def test_counted_rules_is_only_added_when_it_says_something(tmp_path: Path) -> N
     assert read_names(folder) == ["app.json", "root.json"]
     baseline_file.write_baseline({"app/a.py": {"dash": 1}}, settings, (CUSTOM,))
     assert baseline_file.read_sources(folder) == (CUSTOM,)
+
+
+def test_without_tests_folders_counted_rules_is_always_written(tmp_path: Path) -> None:
+    """Add counted-rules.txt to a folder of counts without one when no tests folders are set."""
+    settings = make_settings(tmp_path, ("app",), ())
+    folder = settings.baseline_dir
+    folder.mkdir(parents=True)
+    for name in ("app.json", "root.json"):
+        (folder / name).write_text("{}\n", "utf-8")
+    baseline_file.write_baseline({"app/a.py": {"dash": 1}}, settings)
+    assert read_names(folder) == ["app.json", "counted-rules.txt", "root.json"]
 
 
 def test_a_first_baseline_still_gets_counted_rules(tmp_path: Path) -> None:
