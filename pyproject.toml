@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "plainspoken"
-version = "0.1.0"
+version = "0.2.0"
 description = "Readability checks for Python repos and the prose around them"
 readme = "README.md"
 license = "MIT"
