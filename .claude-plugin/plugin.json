@@ -1,6 +1,6 @@
 {
   "name": "plainspoken",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Readability checks for Python code and the prose around it. An edit gate stops an edit that adds a new problem, Vale rules catch prose nobody would say out loud, and a clean-context edit pass rewrites finished drafts. A repo turns it on with a .readability.toml, and every other repo is left alone.",
   "author": {
     "name": "cthleung"
