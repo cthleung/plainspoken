@@ -250,14 +250,49 @@ def is_lone_string(statement: ast.stmt) -> bool:
 
 
 def is_constant_value(node: ast.AST) -> bool:
-    """Say whether a value is built only from constants, like 5, "x", -1 or ("a", "b")."""
+    """Say whether a value is built only from constants, all the way down.
+
+    That covers literals, negative numbers and tuples, lists, sets and dicts of those. It also
+    covers arithmetic and joins like `1024 ** 3` or `"a" + "b"`, f-strings made only of constants,
+    and calls like `re.compile("x")` or `frozenset({"a"})`, where the function is a plain or
+    dotted name and every argument is a constant. A block of module constants often holds values
+    like these, and treating them as code would match every other such block once the names are
+    blanked out.
+    """
     if isinstance(node, ast.Constant):
         return True
     if isinstance(node, ast.UnaryOp):
         return is_constant_value(node.operand)
+    if isinstance(node, ast.BinOp):
+        return is_constant_value(node.left) and is_constant_value(node.right)
     if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
         return all(is_constant_value(element) for element in node.elts)
+    if isinstance(node, ast.Dict):
+        # A `**other` entry has no key, and its value has to be a constant like any other.
+        return all(is_constant_value(key) for key in node.keys if key is not None) and all(
+            is_constant_value(value) for value in node.values)
+    if isinstance(node, ast.JoinedStr):
+        return all(is_constant_value(part) for part in node.values)
+    if isinstance(node, ast.FormattedValue):
+        return is_constant_value(node.value) and (
+            node.format_spec is None or is_constant_value(node.format_spec))
+    if isinstance(node, ast.Call):
+        return is_constant_call(node)
     return False
+
+
+def is_constant_call(node: ast.Call) -> bool:
+    """Say whether a call names its function plainly and passes only constants."""
+    return (is_dotted_name(node.func)
+            and all(is_constant_value(argument) for argument in node.args)
+            and all(is_constant_value(keyword.value) for keyword in node.keywords))
+
+
+def is_dotted_name(node: ast.AST) -> bool:
+    """Say whether a node is a name like `Path` or a chain of attributes like `re.compile`."""
+    while isinstance(node, ast.Attribute):
+        node = node.value
+    return isinstance(node, ast.Name)
 
 
 def overlaps(place: tuple[int, int], other: tuple[int, int]) -> bool:

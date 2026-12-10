@@ -118,6 +118,7 @@ flag | duplicate-code | def first():\n    """Run one."""\n    total = compute()\
 pass | duplicate-code | def first():\n    """Run one."""\n    total = compute()\n    total += 1\n    print(total)\n    return total\n\ndef second():\n    """Run two."""\n    count = measure()\n    count += 2\n    show(count)\n    return count
 pass | duplicate-code | class First:\n    """Hold one."""\n\n    alpha: int\n    beta: int = 0\n    gamma: str = ""\n    delta: str = ""\n\nclass Second:\n    """Hold two."""\n\n    alpha: int\n    beta: int = 0\n    gamma: str = ""\n    delta: str = ""
 pass | duplicate-code | total = 0\ntotal += 1\ntotal += 1\ntotal += 1\ntotal += 1\ntotal += 1\ntotal += 1
+pass | duplicate-code | class First:\n    """Hold one."""\n\n    ONE = "a"\n    TWO = "b"\n    THREE = "c"\n    FOUR = "d"\n    FIVE = re.compile("e")\n\nclass Second:\n    """Hold two."""\n\n    ONE = "f"\n    TWO = "g"\n    THREE = "h"\n    FOUR = "i"\n    FIVE = re.compile("j")
 
 # frozen names: the fixture freezes `k` and `msg`, since something outside the code reads them
 pass | short-name | def search(query, k):\n    """Search for the query."""
